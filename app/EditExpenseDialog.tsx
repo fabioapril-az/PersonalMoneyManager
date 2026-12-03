@@ -10,6 +10,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toDateInputValue } from "@/lib/domain/dateInput";
+import {
+  InstallmentScheduleFields,
+  buildDefaultDrafts,
+  parseInstallmentDrafts,
+  type InstallmentDraft,
+} from "./InstallmentScheduleFields";
 
 function buildCategoryOptions(categories: { id: string; name: string; parentId: string | null; icon: string | null }[]) {
   const topLevel = categories.filter((c) => !c.parentId);
@@ -89,6 +95,29 @@ export function EditExpenseDialog({
   const [isExcludedFromBudget, setIsExcludedFromBudget] = useState(() => expense?.excludeFromBudget ?? false);
   const [isRecurringCost, setIsRecurringCost] = useState(() => expense?.isRecurringCost ?? true);
 
+  // Le rate salvate non arrivano con `expense` (ogni vista lo passa in una
+  // forma diversa): si leggono qui, e l'elenco personalizzato si apre solo
+  // se il piano salvato differisce da quello standard.
+  const { data: storedSchedule, isError: isScheduleError } = trpc.expense.getInstallmentSchedule.useQuery(
+    { id: expense?.id ?? "" },
+    { enabled: expense != null && initialInstallmentsCount > 1 }
+  );
+  const [installmentDrafts, setInstallmentDrafts] = useState<InstallmentDraft[] | null>(null);
+  const [draftsInitialized, setDraftsInitialized] = useState(false);
+  if (!draftsInitialized && storedSchedule && expense) {
+    setDraftsInitialized(true);
+    const stored = storedSchedule.map((s) => ({
+      dueDate: toDateInputValue(s.dueDate),
+      amount: String(Number(s.amount)).replace(".", ","),
+    }));
+    const standard = buildDefaultDrafts(toDateInputValue(expense.date), Number(expense.amount), stored.length);
+    const isCustom = stored.some((s, i) => s.dueDate !== standard[i].dueDate || s.amount !== standard[i].amount);
+    if (isCustom) setInstallmentDrafts(stored);
+  }
+  // Salvare prima di aver letto le rate riscriverebbe un piano personalizzato
+  // con quello standard.
+  const isScheduleLoading = initialInstallmentsCount > 1 && !draftsInitialized && !isScheduleError;
+
   const activeAccounts = accounts?.filter((a) => !a.archived) ?? [];
   const categoryOptions = buildCategoryOptions(categories ?? []);
   // Base UI's <Select> non deduce l'etichetta dal <SelectItem> selezionato
@@ -141,6 +170,12 @@ export function EditExpenseDialog({
       toast.error("Il numero di mesi deve essere almeno 2.");
       return;
     }
+    const installmentSchedule =
+      isInstallments && installmentDrafts ? parseInstallmentDrafts(installmentDrafts, parsedAmount, parsedInstallments) : undefined;
+    if (typeof installmentSchedule === "string") {
+      toast.error(installmentSchedule);
+      return;
+    }
 
     updateExpense.mutate({
       id: expense.id,
@@ -151,6 +186,7 @@ export function EditExpenseDialog({
       date: new Date(date),
       notes: notes || undefined,
       installments: isInstallments ? parsedInstallments : undefined,
+      installmentSchedule,
       budgetSpreadPeriods: isBudgetSpread ? parsedSpread : undefined,
       excludeFromBudget: isExcludedFromBudget || undefined,
       isRecurringCost,
@@ -159,7 +195,7 @@ export function EditExpenseDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -257,6 +293,14 @@ export function EditExpenseDialog({
                 onChange={(e) => setInstallments(e.target.value)}
                 required
               />
+              <InstallmentScheduleFields
+                idPrefix="edit-expense"
+                total={Number(amount.replace(",", "."))}
+                count={Number(installments)}
+                date={date}
+                drafts={installmentDrafts}
+                onDraftsChange={setInstallmentDrafts}
+              />
               <p className="text-xs text-amber-600 dark:text-amber-400">
                 Attenzione: modificando la spesa, il piano rate viene ricreato da zero — eventuali rate già
                 segnate come pagate tornano in attesa (tranne la prima).
@@ -319,8 +363,8 @@ export function EditExpenseDialog({
             </p>
           )}
           <DialogFooter>
-            <Button type="submit" disabled={updateExpense.isPending}>
-              {updateExpense.isPending ? "Salvataggio…" : submitLabel}
+            <Button type="submit" disabled={updateExpense.isPending || isScheduleLoading}>
+              {updateExpense.isPending ? "Salvataggio…" : isScheduleLoading ? "Caricamento rate…" : submitLabel}
             </Button>
             <Button
               type="button"

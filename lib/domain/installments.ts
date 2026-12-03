@@ -33,3 +33,28 @@ export function splitIntoInstallments(totalAmount: number, count: number): numbe
   amounts[count - 1] += totalCents - baseCents * count;
   return amounts.map((cents) => cents / 100);
 }
+
+/** Confronto al centesimo: in virgola mobile 46.59 * 10 + ... non torna mai esatto. */
+export function installmentsMatchTotal(totalAmount: number, amounts: number[]): boolean {
+  const sumCents = amounts.reduce((sum, a) => sum + Math.round(a * 100), 0);
+  return sumCents === Math.round(totalAmount * 100);
+}
+
+export type InstallmentRow = { dueDate: string; amount: number };
+
+/**
+ * Il piano "standard" (importi uguali, stesso giorno ogni mese) come elenco
+ * modificabile, a partire dal valore di un <input type="date">. Stessa
+ * regola di computeInstallmentDueDate, ma su date "YYYY-MM-DD" in UTC: nel
+ * browser computeInstallmentDueDate leggerebbe il fuso locale e sposterebbe
+ * le date di un giorno.
+ */
+export function defaultInstallmentRows(purchaseDateInput: string, totalAmount: number, count: number): InstallmentRow[] {
+  const [year, month, day] = purchaseDateInput.split("-").map(Number);
+  const amounts = splitIntoInstallments(totalAmount, count);
+  return amounts.map((amount, i) => {
+    const lastDayOfTargetMonth = new Date(Date.UTC(year, month - 1 + i + 1, 0)).getUTCDate();
+    const due = new Date(Date.UTC(year, month - 1 + i, Math.min(day, lastDayOfTargetMonth)));
+    return { dueDate: due.toISOString().slice(0, 10), amount };
+  });
+}

@@ -1,5 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { computeInstallmentDueDate, splitIntoInstallments } from "./installments";
+import {
+  computeInstallmentDueDate,
+  defaultInstallmentRows,
+  installmentsMatchTotal,
+  splitIntoInstallments,
+} from "./installments";
+
+describe("installmentsMatchTotal", () => {
+  it("accetta un piano a importi diversi che somma esattamente al totale (piano Amazon reale)", () => {
+    const amounts = [51.49, ...Array(10).fill(46.59), 46.51];
+    expect(installmentsMatchTotal(563.9, amounts)).toBe(true);
+  });
+
+  it("rifiuta un piano che differisce anche di un solo centesimo", () => {
+    const amounts = [51.49, ...Array(10).fill(46.59), 46.5];
+    expect(installmentsMatchTotal(563.9, amounts)).toBe(false);
+  });
+});
+
+describe("defaultInstallmentRows", () => {
+  it("parte dalla data d'acquisto, stesso giorno ogni mese, importi del piano standard", () => {
+    expect(defaultInstallmentRows("2026-12-03", 300, 3)).toEqual([
+      { dueDate: "2026-12-03", amount: 100 },
+      { dueDate: "2027-01-03", amount: 100 },
+      { dueDate: "2027-02-03", amount: 100 },
+    ]);
+  });
+
+  it("riporta al fine mese più corto, come computeInstallmentDueDate", () => {
+    expect(defaultInstallmentRows("2026-01-31", 200, 2).map((r) => r.dueDate)).toEqual(["2026-01-31", "2026-02-28"]);
+  });
+});
 
 describe("computeInstallmentDueDate", () => {
   it("installment 1 falls on the purchase date itself", () => {

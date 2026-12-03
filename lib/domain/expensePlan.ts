@@ -26,6 +26,10 @@ export type ExpensePlanInput = {
   // > 1, prevale sulla logica "carta di credito" sotto — un acquisto a rate
   // con carta di credito genera un piano INSTALLMENTS, non CREDIT_CARD.
   installments?: number;
+  // Rate con importi/date diversi da quelli standard (es. Amazon: prima rata
+  // più alta, scadenze ogni 30 giorni). Validato a monte (expense.ts): stessa
+  // lunghezza di installments e somma esatta all'importo.
+  customSchedule?: { dueDate: Date; amount: number }[];
   account: { type: string; statementDay: number | null };
 };
 
@@ -50,17 +54,22 @@ export function decideExpensePlan(input: ExpensePlanInput): ExpensePlan {
 
   if (isInstallments) {
     const count = input.installments as number;
-    const amounts = splitIntoInstallments(input.amount, count);
+    const rows =
+      input.customSchedule ??
+      splitIntoInstallments(input.amount, count).map((amount, i) => ({
+        dueDate: computeInstallmentDueDate(input.purchaseDate, i + 1),
+        amount,
+      }));
     return {
       type: "INSTALLMENTS",
       installmentsCount: count,
-      schedules: amounts.map((amount, i) => {
+      schedules: rows.map((row, i) => {
         const installmentNo = i + 1;
         const isFirst = installmentNo === 1;
         return {
           installmentNo,
-          dueDate: computeInstallmentDueDate(input.purchaseDate, installmentNo),
-          amount,
+          dueDate: row.dueDate,
+          amount: row.amount,
           status: isFirst ? "PAID" : "PENDING",
           createsCashMovementNow: isFirst,
         };

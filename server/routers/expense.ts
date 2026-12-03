@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { getCurrentFinancialPeriod } from "@/lib/domain/period";
 import { decideExpensePlan } from "@/lib/domain/expensePlan";
+import { installmentsMatchTotal } from "@/lib/domain/installments";
 import { logDeletion } from "../logDeletion";
 import { protectedProcedure, router } from "../trpc";
 
@@ -19,6 +20,10 @@ const expenseFieldsSchema = z.object({
   // Rate (PRD sezione 7): qualunque spesa, su qualunque conto. Se presente
   // e > 1, prevale sulla logica "carta di credito" — vedi createExpenseChain.
   installments: z.number().int().min(2).max(60).optional(),
+  // Rate con importi o date diversi dal piano standard — vedi le refine sotto.
+  installmentSchedule: z
+    .array(z.object({ dueDate: z.coerce.date(), amount: z.number().positive("Ogni rata deve essere maggiore di zero.") }))
+    .optional(),
   // "Spalma sul Budget" (schema.prisma: Expense.budgetSpreadPeriods) — per
   // spese "a cavallo" di più mesi (bollette bimestrali, spese condominiali
   // straordinarie). Mutuamente esclusivo con le rate, vedi sotto: il
@@ -40,9 +45,34 @@ const expenseFieldsSchema = z.object({
 });
 
 function refineMutualExclusivity<
-  T extends z.ZodType<{ installments?: number; budgetSpreadPeriods?: number; excludeFromBudget?: boolean }>,
+  T extends z.ZodType<{
+    amount: number;
+    installments?: number;
+    installmentSchedule?: { dueDate: Date; amount: number }[];
+    budgetSpreadPeriods?: number;
+    excludeFromBudget?: boolean;
+  }>,
 >(schema: T) {
   return schema
+    .refine((data) => data.installmentSchedule == null || data.installmentSchedule.length === data.installments, {
+      message: "Il numero di rate dell'elenco non corrisponde al numero di rate indicato.",
+      path: ["installmentSchedule"],
+    })
+    .refine(
+      (data) =>
+        data.installmentSchedule == null ||
+        installmentsMatchTotal(
+          data.amount,
+          data.installmentSchedule.map((r) => r.amount)
+        ),
+      { message: "La somma delle rate deve essere uguale all'importo della spesa.", path: ["installmentSchedule"] }
+    )
+    .refine(
+      (data) =>
+        data.installmentSchedule == null ||
+        data.installmentSchedule.every((r, i, all) => i === 0 || r.dueDate >= all[i - 1].dueDate),
+      { message: "Le date delle rate devono essere in ordine.", path: ["installmentSchedule"] }
+    )
     .refine((data) => !(data.installments != null && data.budgetSpreadPeriods != null), {
       message: "Una spesa non può essere sia a rate sia spalmata sul Budget: scegli una delle due.",
       path: ["budgetSpreadPeriods"],
@@ -76,6 +106,17 @@ export const expenseRouter = router({
     if (!expense) throw new TRPCError({ code: "NOT_FOUND" });
     return expense;
   }),
+
+  // Le rate attuali di una spesa, per pre-compilare l'elenco modificabile in
+  // EditExpenseDialog: senza, salvare la spesa riscriverebbe un piano
+  // personalizzato con quello standard.
+  getInstallmentSchedule: protectedProcedure.input(z.object({ id: z.string() })).query(({ ctx, input }) =>
+    ctx.prisma.paymentSchedule.findMany({
+      where: { paymentPlan: { expenseId: input.id, type: "INSTALLMENTS", expense: { userId: ctx.userId } } },
+      select: { installmentNo: true, dueDate: true, amount: true },
+      orderBy: { installmentNo: "asc" },
+    })
+  ),
 
   // "Ricorrenze da confermare" (app/movimenti): le occorrenze già generate da
   // un template (server/generateDueRecurringExpenses.ts) ma non ancora
@@ -191,6 +232,7 @@ type ExpenseInput = {
   description: string;
   notes?: string;
   installments?: number;
+  installmentSchedule?: { dueDate: Date; amount: number }[];
   budgetSpreadPeriods?: number;
   excludeFromBudget?: boolean;
   isRecurringCost?: boolean;
@@ -255,6 +297,7 @@ async function createExpenseChain(
     amount: input.amount,
     purchaseDate: input.date,
     installments: input.installments,
+    customSchedule: input.installmentSchedule,
     account,
   });
 
@@ -287,7 +330,9 @@ async function createExpenseChain(
       await tx.cashMovement.create({
         data: {
           accountId: input.accountId,
-          date: input.date,
+          // La scadenza, non la data d'acquisto: di solito coincidono, ma con
+          // un piano rate personalizzato la prima rata può cadere dopo.
+          date: schedule.dueDate,
           amount: -schedule.amount, // signed: negative = money out (schedule.amount è sempre positivo)
           type: plan.type === "INSTALLMENTS" ? "INSTALLMENT_PAYMENT" : "OTHER",
           status: "EXECUTED",

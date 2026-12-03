@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { computeCardStatementDate } from "@/lib/domain/creditCard";
 import { splitIntoInstallments } from "@/lib/domain/installments";
 import { todayInputValue } from "@/lib/domain/dateInput";
+import { InstallmentScheduleFields, parseInstallmentDrafts, type InstallmentDraft } from "./InstallmentScheduleFields";
 
 // Nessun timeZone: "UTC" qui — a differenza di dateFormatter in
 // DashboardClient.tsx, questa formatta un'anteprima calcolata interamente
@@ -60,6 +61,7 @@ export function NewExpenseDialog() {
   const [notes, setNotes] = useState("");
   const [isInstallments, setIsInstallments] = useState(false);
   const [installments, setInstallments] = useState("3");
+  const [installmentDrafts, setInstallmentDrafts] = useState<InstallmentDraft[] | null>(null);
   // "Spalma sul Budget" (bollette bimestrali, spese straordinarie a cavallo
   // di più mesi) — mutuamente esclusivo con le rate, vedi i due
   // onCheckedChange sotto: attivarne uno disattiva l'altro.
@@ -123,6 +125,7 @@ export function NewExpenseDialog() {
     setNotes("");
     setIsInstallments(false);
     setInstallments("3");
+    setInstallmentDrafts(null);
     setIsBudgetSpread(false);
     setBudgetSpreadPeriods("2");
     setIsExcludedFromBudget(false);
@@ -151,6 +154,12 @@ export function NewExpenseDialog() {
       toast.error("Il numero di mesi deve essere almeno 2.");
       return;
     }
+    const installmentSchedule =
+      isInstallments && installmentDrafts ? parseInstallmentDrafts(installmentDrafts, parsedAmount, parsedInstallments) : undefined;
+    if (typeof installmentSchedule === "string") {
+      toast.error(installmentSchedule);
+      return;
+    }
 
     createExpense.mutate({
       amount: parsedAmount,
@@ -160,6 +169,7 @@ export function NewExpenseDialog() {
       date: new Date(date),
       notes: notes || undefined,
       installments: isInstallments ? parsedInstallments : undefined,
+      installmentSchedule,
       budgetSpreadPeriods: isBudgetSpread ? parsedSpread : undefined,
       excludeFromBudget: isExcludedFromBudget || undefined,
       isRecurringCost,
@@ -169,7 +179,7 @@ export function NewExpenseDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="lg">+ Spesa</Button>} />
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nuova spesa</DialogTitle>
         </DialogHeader>
@@ -290,7 +300,7 @@ export function NewExpenseDialog() {
                 onChange={(e) => setInstallments(e.target.value)}
                 required
               />
-              {installmentAmounts && (
+              {installmentAmounts && !installmentDrafts && (
                 <p className="text-xs text-ink-500 dark:text-ink-400">
                   {installmentAmounts.length} rate: la 1ª (
                   {new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(
@@ -299,6 +309,14 @@ export function NewExpenseDialog() {
                   ) pagata subito, le altre mensili — la trovi in &quot;Impegni futuri&quot;.
                 </p>
               )}
+              <InstallmentScheduleFields
+                idPrefix="expense"
+                total={parsedAmountPreview}
+                count={parsedInstallmentsPreview}
+                date={date}
+                drafts={installmentDrafts}
+                onDraftsChange={setInstallmentDrafts}
+              />
             </div>
           )}
           <div className="group/field flex items-center gap-2">

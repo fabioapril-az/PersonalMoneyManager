@@ -63,6 +63,25 @@ describe("decideExpensePlan", () => {
     expect(plan.schedules[0].createsCashMovementNow).toBe(true);
   });
 
+  it("INSTALLMENTS with a custom schedule uses its dates and amounts as given", () => {
+    const customSchedule = [
+      { dueDate: new Date(Date.UTC(2026, 11, 3)), amount: 51.49 },
+      { dueDate: new Date(Date.UTC(2027, 0, 2)), amount: 46.59 },
+      { dueDate: new Date(Date.UTC(2027, 1, 1)), amount: 46.51 },
+    ];
+    const plan = decideExpensePlan({
+      amount: 144.59,
+      purchaseDate: new Date(Date.UTC(2026, 11, 3)),
+      installments: 3,
+      customSchedule,
+      account: CREDIT_CARD,
+    });
+    expect(plan.type).toBe("INSTALLMENTS");
+    expect(plan.schedules.map((s) => s.amount)).toEqual([51.49, 46.59, 46.51]);
+    expect(plan.schedules.map((s) => s.dueDate)).toEqual(customSchedule.map((r) => r.dueDate));
+    expect(plan.schedules.map((s) => s.status)).toEqual(["PAID", "PENDING", "PENDING"]);
+  });
+
   it("splits an amount that doesn't divide evenly without losing or duplicating cents", () => {
     const plan = decideExpensePlan({ amount: 100, purchaseDate: new Date(2026, 7, 5), installments: 3, account: CHECKING });
     const total = plan.schedules.reduce((sum, s) => sum + s.amount, 0);
