@@ -237,13 +237,18 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
 
   const installments = pending.filter((s) => s.paymentPlan.type === "INSTALLMENTS");
   const cardCharges = pending.filter((s) => s.paymentPlan.type !== "INSTALLMENTS");
+  // Le scadute richiedono un'azione, le future no: mescolate in un'unica
+  // lista chiusa, le prime si perdevano tra decine di rate dei mesi a venire.
+  const now = new Date();
+  const overdueInstallments = installments.filter((s) => new Date(s.dueDate) <= now);
+  const upcomingInstallments = installments.filter((s) => new Date(s.dueDate) > now);
 
   return (
     <>
-      {installments.length > 0 && (
-        <CollapsibleSection title={`Rate in corso (${installments.length})`}>
+      {overdueInstallments.length > 0 && (
+        <CollapsibleSection title={`Rate scadute da segnare pagate (${overdueInstallments.length})`} defaultOpen>
           <div className="flex flex-col gap-2">
-            {installments.map((schedule) => (
+            {overdueInstallments.map((schedule) => (
               <PendingScheduleCard
                 key={schedule.id}
                 schedule={schedule}
@@ -253,7 +258,26 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
               />
             ))}
             <p className="text-xs text-ink-400 dark:text-ink-500">
-              Rate non ancora saldate — segnale pagate a mano quando arriva l&apos;addebito reale.
+              La data di addebito è già passata: se la rata è stata pagata, segnala pagata così il saldo del conto
+              torna giusto. Nel Budget contano già comunque.
+            </p>
+          </div>
+        </CollapsibleSection>
+      )}
+      {upcomingInstallments.length > 0 && (
+        <CollapsibleSection title={`Rate in corso (${upcomingInstallments.length})`}>
+          <div className="flex flex-col gap-2">
+            {upcomingInstallments.map((schedule) => (
+              <PendingScheduleCard
+                key={schedule.id}
+                schedule={schedule}
+                disabled={markPaid.isPending}
+                onMarkPaid={() => markPaid.mutate({ id: schedule.id })}
+                onEdit={() => onEditExpense(schedule.paymentPlan.expense.id)}
+              />
+            ))}
+            <p className="text-xs text-ink-400 dark:text-ink-500">
+              Rate dei prossimi mesi, non ancora dovute — il pulsante serve solo se ne paghi una in anticipo.
             </p>
           </div>
         </CollapsibleSection>
