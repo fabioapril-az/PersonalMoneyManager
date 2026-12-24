@@ -86,7 +86,14 @@ const BUDGET_HEADER = [
   "Ricorrente",
 ];
 
-const CASH_MOVEMENT_HEADER = ["Data", "Descrizione", "Conto", "Tipo", "Importo", "Rata"];
+const CASH_MOVEMENT_HEADER = ["Data", "Descrizione", "Conto", "Tipo", "Importo", "Rata", "Nel Budget"];
+
+// Stessa regola di selectBudgetExpenses (lib/domain/budget.ts) e delle rate in
+// computeBudgetForPeriod: fuori se la spesa è "Escludi dal Budget" o se il
+// conto è "non soldi tuoi" (ticket pasto ecc.).
+function inBudgetCell(expenseExcluded: boolean, accountExcludedFromTotals: boolean) {
+  return formatCsvBoolean(!expenseExcluded && !accountExcludedFromTotals);
+}
 
 // Fonte prima di Data: con molte righe è la prima cosa da guardare per
 // capire se si sta leggendo una decisione di spesa o un movimento reale.
@@ -101,6 +108,7 @@ const ALL_HEADER = [
   "Tipo",
   "Rata",
   "Ricorrente",
+  "Nel Budget",
   "Note",
 ];
 
@@ -172,7 +180,9 @@ async function fetchExpenses(prisma: Context["prisma"], userId: string, period: 
       excludeFromBudget: true,
       budgetSpreadPeriods: true,
       recurringTemplateId: true,
-      paymentPlan: { select: { type: true, installmentsCount: true, account: { select: { name: true } } } },
+      paymentPlan: {
+        select: { type: true, installmentsCount: true, account: { select: { name: true, excludeFromTotals: true } } },
+      },
     },
     orderBy: { date: "desc" },
   });
@@ -266,7 +276,8 @@ async function fetchCashMovements(prisma: Context["prisma"], userId: string, per
           paymentPlan: {
             select: {
               installmentsCount: true,
-              expense: { select: { date: true, categoryId: true, isRecurringCost: true } },
+              account: { select: { excludeFromTotals: true } },
+              expense: { select: { date: true, categoryId: true, isRecurringCost: true, excludeFromBudget: true } },
             },
           },
         },
@@ -288,6 +299,13 @@ function cashMovementDate(m: Awaited<ReturnType<typeof fetchCashMovements>>[numb
   return m.type === "CARD_CHARGE" ? m.paymentSchedule?.paymentPlan.expense.date ?? m.date : m.date;
 }
 
+// Vuota per entrate/trasferimenti/rettifiche: non sono spese, la domanda
+// "conta nel Budget?" non si pone.
+function cashMovementInBudget(m: Awaited<ReturnType<typeof fetchCashMovements>>[number]) {
+  const plan = m.paymentSchedule?.paymentPlan;
+  return plan ? inBudgetCell(plan.expense.excludeFromBudget, plan.account.excludeFromTotals) : "";
+}
+
 function cashMovementRows(movements: Awaited<ReturnType<typeof fetchCashMovements>>) {
   return movements.map((m) => {
     // "OTHER" non ha etichetta di proposito (CASH_MOVEMENT_TYPE_LABELS): è il
@@ -303,6 +321,7 @@ function cashMovementRows(movements: Awaited<ReturnType<typeof fetchCashMovement
       m.paymentSchedule?.installmentNo != null && m.paymentSchedule.paymentPlan.installmentsCount != null
         ? `${m.paymentSchedule.installmentNo}/${m.paymentSchedule.paymentPlan.installmentsCount}`
         : "",
+      cashMovementInBudget(m),
     ];
   });
 }
@@ -337,6 +356,7 @@ async function buildAllCsv(
         e.paymentPlan ? (PAYMENT_PLAN_TYPE_LABELS[e.paymentPlan.type as PaymentPlanType] ?? e.paymentPlan.type) : "",
         (e.paymentPlan?.installmentsCount ?? 1) > 1 ? String(e.paymentPlan?.installmentsCount) : "",
         formatCsvBoolean(e.isRecurringCost),
+        inBudgetCell(e.excludeFromBudget, e.paymentPlan?.account.excludeFromTotals ?? false),
         e.notes ?? "",
       ],
     };
@@ -362,6 +382,7 @@ async function buildAllCsv(
           ? `${m.paymentSchedule.installmentNo}/${m.paymentSchedule.paymentPlan.installmentsCount}`
           : "",
         expenseForCategory ? formatCsvBoolean(expenseForCategory.isRecurringCost) : "",
+        cashMovementInBudget(m),
         "",
       ],
     };
