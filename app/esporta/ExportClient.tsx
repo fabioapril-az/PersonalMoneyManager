@@ -11,7 +11,7 @@ import { getCurrentFinancialPeriod, shiftPeriods } from "@/lib/domain/period";
 const dateFormatter = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 // I cinque file, nell'ordine in cui hanno senso da leggere: il più filtrato
-// prima, "tutto" in fondo perché è la somma degli altri due in un solo file.
+// prima, "tutto" in fondo perché è il file di riscontro completo.
 // dataset combacia col segmento di rotta di app/api/export/[dataset].
 const EXPORTS = [
   {
@@ -40,7 +40,7 @@ const EXPORTS = [
     dataset: "tutto",
     label: "Tutto insieme",
     description:
-      "“Tutte le spese” e “Movimenti di cassa” uniti in un solo file, con una colonna “Fonte” a distinguere le righe — comodo per non dover incrociare due file a mano.",
+      "Per il riscontro con conto, carta, PayPal: tutto ciò che hai inserito nel periodo, una riga per cosa — spese per data d’acquisto (se a rate, con totale e rata), rate in scadenza di acquisti precedenti, entrate.",
   },
 ] as const;
 

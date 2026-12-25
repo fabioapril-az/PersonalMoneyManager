@@ -95,18 +95,22 @@ function inBudgetCell(expenseExcluded: boolean, accountExcludedFromTotals: boole
   return formatCsvBoolean(!expenseExcluded && !accountExcludedFromTotals);
 }
 
-// Fonte prima di Data: con molte righe è la prima cosa da guardare per
-// capire se si sta leggendo una decisione di spesa o un movimento reale.
+// Export di riscontro ("Tutto insieme"): una riga per ogni cosa inserita, da
+// spuntare contro conto corrente, estratto carta, PayPal... Per una spesa a
+// rate servono sia il totale (per riconoscere l'acquisto) sia la rata (per
+// riconoscere l'uscita) — da qui le due colonne di importo.
 const ALL_HEADER = [
-  "Fonte",
+  "Tipo riga",
   "Data",
   "Descrizione",
   "Categoria",
   "Sottocategoria",
   "Conto",
-  "Importo",
-  "Tipo",
+  "Pagamento",
+  "Importo totale",
   "Rata",
+  "Importo rata",
+  "Rata pagata",
   "Ricorrente",
   "Nel Budget",
   "Note",
@@ -156,9 +160,6 @@ export async function buildExpenseExport(
   return { filename: `${dataset}_${period.key}.csv`, content: CSV_BOM + content };
 }
 
-// Separata dalla formattazione CSV sotto (expenseRows) così "tutto" può
-// riusare esattamente la stessa query di "spese"/"ricorrenti" invece di
-// duplicarla con un rischio di disallineamento.
 async function fetchExpenses(prisma: Context["prisma"], userId: string, period: FinancialPeriod, onlyRecurring: boolean) {
   return prisma.expense.findMany({
     // status "not PLANNED": una ricorrenza generata ma non ancora confermata
@@ -250,9 +251,6 @@ async function buildBudgetCsv(
   return toCsv(BUDGET_HEADER, rows);
 }
 
-// Separata dalla formattazione CSV sotto (cashMovementRows) per lo stesso
-// motivo di fetchExpenses sopra: "tutto" riusa questa query invece di
-// duplicarla.
 async function fetchCashMovements(prisma: Context["prisma"], userId: string, period: FinancialPeriod) {
   // Senza questo, un addebito carta già scaduto ma non ancora "toccato" da
   // nessun'altra pagina (Dashboard/Movimenti, che lo saldano da sole ad ogni
@@ -326,23 +324,105 @@ function cashMovementRows(movements: Awaited<ReturnType<typeof fetchCashMovement
   });
 }
 
-// "Fonte" unica di verità per "tutto" sotto: Spesa = decisione (Expense.date),
-// Movimento di cassa = soldi mossi davvero (CashMovement, stessa convenzione
-// di data di cashMovementDate sopra) — niente di nuovo, solo le righe di
-// "spese" e "cassa" affiancate con un discriminatore e riordinate insieme.
+// "Tutto insieme": tutto quello che è stato inserito nel periodo, senza le
+// righe doppie spesa+movimento di prima (che rendevano il file impossibile da
+// sommare). Tre tipi di riga:
+//   - Spesa:   ogni spesa con data d'acquisto nel periodo, importo intero. Se
+//              a rate, anche la sua prima rata (numero, importo, pagata o no);
+//   - Rata:    ogni altra rata con scadenza nel periodo — tipicamente di un
+//              acquisto di un periodo precedente (es. rata 2 della
+//              lavastoviglie) — con il totale dell'acquisto per riconoscerla;
+//   - Entrata: ogni entrata del periodo (stipendio, rimborsi...).
+// Gli addebiti carta NON hanno righe proprie: ogni acquisto con carta è già
+// una riga Spesa alla sua data, che è quella dell'estratto conto della carta.
 async function buildAllCsv(
   prisma: Context["prisma"],
   userId: string,
   period: FinancialPeriod,
   categoryColumns: (categoryId: string) => [string, string]
 ) {
-  const [expenses, movements] = await Promise.all([
-    fetchExpenses(prisma, userId, period, false),
-    fetchCashMovements(prisma, userId, period),
+  const inPeriod = { gte: period.start, lte: period.end };
+  const [expenses, installments, incomes] = await Promise.all([
+    prisma.expense.findMany({
+      where: { userId, date: inPeriod, status: { not: "PLANNED" } },
+      select: {
+        id: true,
+        date: true,
+        description: true,
+        categoryId: true,
+        amount: true,
+        notes: true,
+        isRecurringCost: true,
+        excludeFromBudget: true,
+        paymentPlan: {
+          select: {
+            type: true,
+            installmentsCount: true,
+            account: { select: { name: true, excludeFromTotals: true } },
+            schedules: {
+              select: { id: true, installmentNo: true, amount: true, status: true },
+              orderBy: { dueDate: "asc" },
+              take: 1,
+            },
+          },
+        },
+      },
+    }),
+    prisma.paymentSchedule.findMany({
+      where: {
+        dueDate: inPeriod,
+        paymentPlan: { type: "INSTALLMENTS", expense: { userId, status: { not: "PLANNED" } } },
+      },
+      select: {
+        id: true,
+        dueDate: true,
+        installmentNo: true,
+        amount: true,
+        status: true,
+        cashMovements: { select: { date: true }, take: 1 },
+        paymentPlan: {
+          select: {
+            type: true,
+            installmentsCount: true,
+            account: { select: { name: true, excludeFromTotals: true } },
+            expense: {
+              select: {
+                date: true,
+                description: true,
+                categoryId: true,
+                amount: true,
+                isRecurringCost: true,
+                excludeFromBudget: true,
+              },
+            },
+          },
+        },
+      },
+    }),
+    prisma.income.findMany({
+      where: { userId, date: inPeriod },
+      select: {
+        date: true,
+        source: true,
+        amount: true,
+        isRefund: true,
+        notes: true,
+        cashMovements: { select: { account: { select: { name: true } } }, take: 1 },
+      },
+    }),
   ]);
+
+  const planLabel = (type: string) => PAYMENT_PLAN_TYPE_LABELS[type as PaymentPlanType] ?? type;
+  const rataLabel = (no: number | null, count: number | null) => (no != null && count != null ? `${no}/${count}` : "");
+
+  // La prima rata è già sulla riga della sua spesa: non ripeterla sotto.
+  const shownOnExpenseRow = new Set<string>();
 
   const expenseEntries = expenses.map((e) => {
     const [category, subcategory] = categoryColumns(e.categoryId);
+    const plan = e.paymentPlan;
+    const first = plan?.type === "INSTALLMENTS" ? plan.schedules[0] : undefined;
+    if (first) shownOnExpenseRow.add(first.id);
     return {
       date: e.date,
       cells: [
@@ -351,44 +431,70 @@ async function buildAllCsv(
         e.description,
         category,
         subcategory,
-        e.paymentPlan?.account.name ?? "",
+        plan?.account.name ?? "",
+        plan ? planLabel(plan.type) : "",
         formatCsvAmount(Number(e.amount)),
-        e.paymentPlan ? (PAYMENT_PLAN_TYPE_LABELS[e.paymentPlan.type as PaymentPlanType] ?? e.paymentPlan.type) : "",
-        (e.paymentPlan?.installmentsCount ?? 1) > 1 ? String(e.paymentPlan?.installmentsCount) : "",
+        first ? rataLabel(first.installmentNo, plan?.installmentsCount ?? null) : "",
+        first ? formatCsvAmount(Number(first.amount)) : "",
+        first ? formatCsvBoolean(first.status === "PAID") : "",
         formatCsvBoolean(e.isRecurringCost),
-        inBudgetCell(e.excludeFromBudget, e.paymentPlan?.account.excludeFromTotals ?? false),
+        inBudgetCell(e.excludeFromBudget, plan?.account.excludeFromTotals ?? false),
         e.notes ?? "",
       ],
     };
   });
 
-  const movementEntries = movements.map((m) => {
-    const expenseForCategory = m.paymentSchedule?.paymentPlan.expense;
-    const [category, subcategory] = expenseForCategory ? categoryColumns(expenseForCategory.categoryId) : ["", ""];
-    const typeLabel = CASH_MOVEMENT_TYPE_LABELS[m.type as CashMovementType] ?? "";
-    const date = cashMovementDate(m);
-    return {
-      date,
-      cells: [
-        "Movimento di cassa",
-        formatCsvDate(date),
-        m.description ?? "",
-        category,
-        subcategory,
-        m.account.name,
-        formatCsvAmount(Number(m.amount)),
-        typeLabel,
-        m.paymentSchedule?.installmentNo != null && m.paymentSchedule.paymentPlan.installmentsCount != null
-          ? `${m.paymentSchedule.installmentNo}/${m.paymentSchedule.paymentPlan.installmentsCount}`
-          : "",
-        expenseForCategory ? formatCsvBoolean(expenseForCategory.isRecurringCost) : "",
-        cashMovementInBudget(m),
-        "",
-      ],
-    };
-  });
+  const installmentEntries = installments
+    .filter((s) => !shownOnExpenseRow.has(s.id))
+    .map((s) => {
+      const plan = s.paymentPlan;
+      const [category, subcategory] = categoryColumns(plan.expense.categoryId);
+      // Pagata: la data vera dell'uscita; da pagare: la scadenza.
+      const date = s.cashMovements[0]?.date ?? s.dueDate;
+      return {
+        date,
+        cells: [
+          "Rata",
+          formatCsvDate(date),
+          plan.expense.description,
+          category,
+          subcategory,
+          plan.account.name,
+          planLabel(plan.type),
+          formatCsvAmount(Number(plan.expense.amount)),
+          rataLabel(s.installmentNo, plan.installmentsCount),
+          formatCsvAmount(Number(s.amount)),
+          formatCsvBoolean(s.status === "PAID"),
+          formatCsvBoolean(plan.expense.isRecurringCost),
+          inBudgetCell(plan.expense.excludeFromBudget, plan.account.excludeFromTotals),
+          `Acquisto del ${formatCsvDate(plan.expense.date)}`,
+        ],
+      };
+    });
 
-  const rows = [...expenseEntries, ...movementEntries].sort((a, b) => b.date.getTime() - a.date.getTime()).map((e) => e.cells);
+  const incomeEntries = incomes.map((i) => ({
+    date: i.date,
+    cells: [
+      i.isRefund ? "Entrata (rimborso)" : "Entrata",
+      formatCsvDate(i.date),
+      i.source,
+      "",
+      "",
+      i.cashMovements[0]?.account.name ?? "",
+      "",
+      formatCsvAmount(Number(i.amount)),
+      "",
+      "",
+      "",
+      "",
+      "",
+      i.notes ?? "",
+    ],
+  }));
+
+  const rows = [...expenseEntries, ...installmentEntries, ...incomeEntries]
+    .sort((a, b) => b.date.getTime() - a.date.getTime())
+    .map((e) => e.cells);
 
   return toCsv(ALL_HEADER, rows);
 }
