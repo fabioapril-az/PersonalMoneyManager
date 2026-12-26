@@ -98,15 +98,15 @@ export function SecurityNotifications() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
-      <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Notifiche di sicurezza</h2>
-      <p className="text-xs text-ink-400 dark:text-ink-500">
+      <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Notifiche di sicurezza</h2>
+      <p className="text-xs text-ink-600 dark:text-ink-400">
         Solo per tentativi di accesso falliti o blocchi — mai per un login riuscito.
       </p>
 
-      {status === "checking" && <p className="text-sm text-ink-500 dark:text-ink-400">Verifica…</p>}
+      {status === "checking" && <p className="text-sm text-ink-600 dark:text-ink-400">Verifica…</p>}
 
       {status === "unsupported" && (
-        <p className="text-sm text-ink-500 dark:text-ink-400">
+        <p className="text-sm text-ink-600 dark:text-ink-400">
           Questo browser non supporta le notifiche push. Su iPhone serve aver installato l&apos;app (icona in
           Home), non usarla da Safari.
         </p>

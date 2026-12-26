@@ -124,7 +124,7 @@ export function NewIncomeDialog() {
               </SelectContent>
             </Select>
             {activeAccounts.length === 0 && (
-              <p className="text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-xs text-ink-600 dark:text-ink-400">
                 Nessun conto — creane uno in &quot;Conti&quot; prima di continuare.
               </p>
             )}
@@ -144,7 +144,7 @@ export function NewIncomeDialog() {
             </Label>
           </div>
           {isRefund && (
-            <p className="text-xs text-ink-500 dark:text-ink-400">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Alza il Budget mensile di questo importo per il periodo in cui cade questa data, invece di contare come
               liquidità in più senza toccare il tetto di spesa.
             </p>

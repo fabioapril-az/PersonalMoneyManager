@@ -1,46 +1,41 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { getCurrentFinancialPeriod, shiftPeriods } from "@/lib/domain/period";
+import { PeriodSwitcher, useSharedReferenceDate } from "../PeriodSwitcher";
 
-// timeZone: "UTC" — i confini di periodo sono mezzanotte UTC, vedi il commento
-// sull'omonimo formatter in DashboardClient.tsx.
-const dateFormatter = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-// I cinque file, nell'ordine in cui hanno senso da leggere: il più filtrato
-// prima, "tutto" in fondo perché è il file di riscontro completo.
-// dataset combacia col segmento di rotta di app/api/export/[dataset].
+// Prima il file di riscontro (quello che serve per controllare conti, carta
+// e PayPal), poi i tagli più specifici. dataset combacia col segmento di
+// rotta di app/api/export/[dataset].
 const EXPORTS = [
   {
-    dataset: "ricorrenti",
-    label: "Solo spese ricorrenti",
-    description: "Le spese marcate “Spesa ricorrente”. Sottoinsieme del terzo file, stesse colonne.",
-  },
-  {
-    dataset: "budget",
-    label: "Spese nel Budget",
+    dataset: "tutto",
+    label: "Tutto insieme",
     description:
-      "Quello che compone il Budget del periodo: una spesa a rate compare per la sola rata in scadenza, una spesa spalmata per la sola quota, e le spese escluse dal Budget non ci sono.",
-  },
-  {
-    dataset: "spese",
-    label: "Tutte le spese",
-    description: "Ogni spesa del periodo, senza filtri — ricorrenti e occasionali, dentro e fuori dal Budget.",
+      "Per controllare conto, carta e PayPal: tutto ciò che hai inserito nel periodo, una riga per cosa. Spese alla data d’acquisto (se a rate, con totale e rata), rate di acquisti precedenti, entrate.",
   },
   {
     dataset: "cassa",
     label: "Movimenti di cassa",
     description:
-      "Cosa è successo davvero sui conti in questo periodo, per data del movimento: può contenere rate o addebiti carta decisi in un periodo precedente, che gli altri tre file non hanno.",
+      "I soldi usciti ed entrati davvero sui conti, per data del movimento: comprende l’addebito mensile della carta e le rate pagate nel periodo.",
   },
   {
-    dataset: "tutto",
-    label: "Tutto insieme",
+    dataset: "spese",
+    label: "Tutte le spese",
+    description: "Ogni spesa del periodo con il suo importo intero, dentro e fuori dal Budget.",
+  },
+  {
+    dataset: "budget",
+    label: "Spese nel Budget",
     description:
-      "Per il riscontro con conto, carta, PayPal: tutto ciò che hai inserito nel periodo, una riga per cosa — spese per data d’acquisto (se a rate, con totale e rata), rate in scadenza di acquisti precedenti, entrate.",
+      "Solo ciò che conta nel Budget: una spesa a rate compare per la rata del periodo, una spesa spalmata per la sua quota.",
+  },
+  {
+    dataset: "ricorrenti",
+    label: "Solo spese ricorrenti",
+    description: "Le spese marcate “Spesa ricorrente”, con le stesse colonne di “Tutte le spese”.",
   },
 ] as const;
 
@@ -49,54 +44,28 @@ export function ExportClient() {
   // periodo corrente. Il periodo si calcola qui con le funzioni pure di
   // lib/domain/period.ts (nessuna query serve per disegnare questa pagina) e
   // viaggia verso il route handler come una data qualunque al suo interno.
-  const [referenceDate, setReferenceDate] = useState<Date | undefined>(undefined);
+  const [referenceDate, setReferenceDate] = useSharedReferenceDate();
   const period = getCurrentFinancialPeriod(referenceDate);
   const isCurrentPeriod = period.key === getCurrentFinancialPeriod().key;
   const query = `?p=${period.start.toISOString()}`;
 
   return (
     <div className="flex w-full max-w-2xl flex-col gap-6">
-      <div className="flex flex-col gap-2 text-center">
-        <div className="flex items-center justify-center gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            className="shrink-0"
-            onClick={() => setReferenceDate(shiftPeriods(period, -1).start)}
-            aria-label="Periodo precedente"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          <p className="text-sm text-ink-600 dark:text-ink-300">
-            {dateFormatter.format(period.start)} → {dateFormatter.format(period.end)}
-          </p>
-          <Button
-            variant="outline"
-            size="icon"
-            className="shrink-0"
-            onClick={() => setReferenceDate(shiftPeriods(period, 1).start)}
-            aria-label="Periodo successivo"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-        {!isCurrentPeriod && (
-          <button
-            type="button"
-            className="text-xs text-ink-500 hover:underline dark:text-ink-400"
-            onClick={() => setReferenceDate(undefined)}
-          >
-            Torna a oggi
-          </button>
-        )}
-      </div>
+      <PeriodSwitcher
+        start={period.start}
+        end={period.end}
+        isCurrent={isCurrentPeriod}
+        onPrevious={() => setReferenceDate(shiftPeriods(period, -1).start)}
+        onNext={() => setReferenceDate(shiftPeriods(period, 1).start)}
+        onToday={() => setReferenceDate(undefined)}
+      />
 
       <div className="flex flex-col gap-3">
         {EXPORTS.map((item) => (
           <Card key={item.dataset} className="flex flex-col gap-3 p-4">
             <div className="flex flex-col gap-1">
               <span className="text-sm font-medium text-ink-950 dark:text-ink-50">{item.label}</span>
-              <span className="text-xs text-ink-500 dark:text-ink-400">{item.description}</span>
+              <span className="text-xs text-ink-600 dark:text-ink-400">{item.description}</span>
             </div>
             {/* Un <a download> e non un fetch + Blob: la richiesta porta con
                 sé i cookie di sessione da sola, e il nome del file arriva dal
@@ -105,7 +74,7 @@ export function ExportClient() {
             <a
               href={`/api/export/${item.dataset}${query}`}
               download
-              className="inline-flex h-9 w-fit items-center gap-2 rounded-lg border border-ink-300 px-3 text-sm font-medium text-ink-800 hover:bg-ink-100 dark:border-ink-700 dark:text-ink-100 dark:hover:bg-ink-800"
+              className="inline-flex h-11 w-fit items-center gap-2 rounded-lg border border-ink-300 px-4 text-sm sm:h-9 font-medium text-ink-800 hover:bg-ink-100 dark:border-ink-700 dark:text-ink-100 dark:hover:bg-ink-800"
             >
               <Download className="size-4 text-teal-600 dark:text-teal-400" />
               Scarica CSV
@@ -114,10 +83,10 @@ export function ExportClient() {
         ))}
       </div>
 
-      <p className="text-xs text-ink-400 dark:text-ink-500">
-        File CSV pronti per Excel italiano: separatore punto e virgola, virgola decimale, accenti corretti — si aprono
-        con un doppio clic. Le ricorrenze generate e non ancora confermate non sono incluse in nessuno dei tre file:
-        sono promemoria, non spese.
+      <p className="text-xs text-ink-600 dark:text-ink-400">
+        File CSV per Excel in italiano (punto e virgola, virgola decimale, accenti corretti): si aprono
+        con un doppio clic. Le ricorrenze non ancora confermate non sono incluse in nessun file: sono promemoria, non
+        spese.
       </p>
     </div>
   );

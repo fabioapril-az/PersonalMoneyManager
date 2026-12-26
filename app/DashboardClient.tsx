@@ -2,17 +2,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import { shiftPeriods, type FinancialPeriod } from "@/lib/domain/period";
 import { groupByCalendarDay } from "@/lib/domain/dateGroups";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { NewExpenseDialog } from "./NewExpenseDialog";
 import { NewIncomeDialog } from "./NewIncomeDialog";
 import { NewTransferDialog } from "./NewTransferDialog";
 import { EditExpenseDialog, type EditableExpense } from "./EditExpenseDialog";
+import { CollapsibleSection, IconChip } from "./listParts";
+import { PeriodSwitcher, useSharedReferenceDate } from "./PeriodSwitcher";
 
 // timeZone: "UTC" — ogni data che l'app salva è mezzanotte UTC del giorno di
 // calendario scelto (un <input type="date"> "YYYY-MM-DD" è sempre parsato
@@ -24,31 +26,6 @@ const currencyFormatter = new Intl.NumberFormat("it-IT", { style: "currency", cu
 
 function formatAmount(value: unknown) {
   return currencyFormatter.format(Number(value));
-}
-
-// Tavolozza pastello per il "chip" colorato dietro ogni icona — stessa tinta
-// per la stessa chiave (descrizione) ogni volta, via hash deterministico.
-// Category.color esiste nello schema ma non c'è ancora un picker per
-// impostarlo: finché non c'è, questa è l'alternativa.
-const CHIP_TINTS = ["#ffe4da", "#d7edff", "#ece3ff", "#d9f5ec", "#fff2cf", "#ffe0ec", "#e3f0d9"];
-function chipTint(key: string): string {
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  return CHIP_TINTS[hash % CHIP_TINTS.length];
-}
-
-function IconChip({ icon, tintKey }: { icon: string | null; tintKey: string }) {
-  if (!icon) return null;
-  return (
-    <span
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-base"
-      style={{ backgroundColor: chipTint(tintKey) }}
-    >
-      {icon}
-    </span>
-  );
 }
 
 type BudgetLineItem = {
@@ -70,46 +47,130 @@ type BudgetLineItem = {
 };
 
 // Ambra quando va bene, non teal — terzo accento dedicato al budget (Direzione
-// "Fresh Slate, Brillante"), corallo solo per il superamento.
+// "Fresh Slate, Brillante"), corallo solo per il superamento. Lo stato non è
+// mai affidato al solo colore: la cifra sopra lo dice a parole.
 function BudgetBar({ percentUsed }: { percentUsed: number }) {
   const clamped = Math.min(100, Math.max(0, percentUsed));
   const overBudget = percentUsed > 100;
   return (
-    <div className="h-1.5 w-full rounded-full bg-ink-200 dark:bg-ink-800">
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped)}
+      aria-label="Budget usato"
+      className="h-2 w-full rounded-full bg-ink-100 dark:bg-ink-800"
+    >
       <div
-        className={`h-1.5 rounded-full ${overBudget ? "bg-coral-600 dark:bg-coral-400" : "bg-amber-500 dark:bg-amber-400"}`}
+        className={`h-2 rounded-full ${overBudget ? "bg-coral-600 dark:bg-coral-400" : "bg-amber-500 dark:bg-amber-400"}`}
         style={{ width: `${clamped}%` }}
       />
     </div>
   );
 }
 
-// Riquadro apri/chiudi generico, stile bottone (bordo, ombra, sfondo) invece
-// di un semplice testo + freccia — così si legge subito come interattivo.
-function CollapsibleSection({
-  title,
-  defaultOpen = false,
-  children,
+const DAY_MS = 24 * 60 * 60 * 1000;
+const shortDateFormatter = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", timeZone: "UTC" });
+
+// La risposta alla domanda per cui si apre l'app: "quanto posso ancora
+// spendere fino al 26?". Una frase con una cifra, non tre riquadri uguali da
+// confrontare — e lo sforamento detto a parole, non solo con la barra rossa.
+function BudgetHero({
+  budgetAmount,
+  budgetSpent,
+  refundIncome,
+  periodStart,
+  periodEnd,
 }: {
-  title: string;
-  defaultOpen?: boolean;
-  children: React.ReactNode;
+  budgetAmount: number | null;
+  budgetSpent: number;
+  refundIncome: number;
+  periodStart: Date;
+  periodEnd: Date;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  // Letto una volta al montaggio (inizializzatore di useState, non nel
+  // render): basta per "giorni rimasti", e tiene il render puro.
+  const [now] = useState(() => Date.now());
+
+  if (budgetAmount == null) {
+    return (
+      <Card className="flex flex-col items-start gap-3 p-5">
+        <p className="text-base font-medium text-ink-950 dark:text-ink-50">Nessun Budget impostato</p>
+        <p className="text-sm text-ink-600 dark:text-ink-400">
+          Imposta quanto vuoi spendere al mese: qui vedrai ogni giorno quanto ti resta.
+        </p>
+        <Link href="/budget" className={buttonVariants({ size: "sm" })}>
+          Imposta il Budget
+        </Link>
+      </Card>
+    );
+  }
+
+  const isPast = periodEnd.getTime() < now;
+  const isFuture = periodStart.getTime() > now;
+  // Giorni rimasti, oggi compreso (il 26 = "ultimo giorno").
+  const daysLeft = Math.max(1, Math.ceil((periodEnd.getTime() - now) / DAY_MS));
+  const remaining = budgetAmount - budgetSpent;
+  const over = remaining < 0;
+  const percentUsed = budgetAmount > 0 ? (budgetSpent / budgetAmount) * 100 : 0;
+
+  const label = over
+    ? isPast
+      ? "Budget sforato di"
+      : "Hai sforato il Budget di"
+    : isPast
+      ? "Avanzati dal Budget"
+      : "Puoi ancora spendere";
+
+  let detail: string;
+  if (isPast) detail = `Periodo chiuso il ${shortDateFormatter.format(periodEnd)}.`;
+  else if (isFuture) detail = `Periodo che inizia il ${shortDateFormatter.format(periodStart)}.`;
+  else if (over)
+    detail =
+      daysLeft === 1 ? "Oggi è l'ultimo giorno del periodo." : `Mancano ${daysLeft} giorni alla fine del periodo.`;
+  else
+    detail =
+      daysLeft === 1
+        ? "Oggi è l'ultimo giorno del periodo."
+        : `fino al ${shortDateFormatter.format(periodEnd)} · ${daysLeft} giorni, circa ${formatAmount(
+            remaining / daysLeft
+          )} al giorno`;
+
   return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        className="flex w-full items-center justify-between rounded-xl border border-ink-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:bg-ink-50 dark:border-ink-800 dark:bg-ink-900 dark:hover:bg-ink-800"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <h2 className="text-sm font-medium text-ink-800 dark:text-ink-100">{title}</h2>
-        <ChevronDown
-          className={`size-4 shrink-0 text-teal-600 transition-transform dark:text-teal-400 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-      {open && children}
-    </div>
+    <Card className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-sm text-ink-700 dark:text-ink-300">{label}</p>
+          <Link href="/budget" className="text-xs font-medium text-teal-600 hover:underline dark:text-teal-400">
+            Gestisci
+          </Link>
+        </div>
+        <p
+          className={`text-4xl font-semibold tracking-tight tabular-nums ${
+            over ? "text-coral-600 dark:text-coral-400" : "text-ink-950 dark:text-ink-50"
+          }`}
+        >
+          {formatAmount(Math.abs(remaining))}
+        </p>
+        <p className="text-sm text-ink-600 dark:text-ink-400">{detail}</p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <BudgetBar percentUsed={percentUsed} />
+        <div className="flex items-baseline justify-between gap-3 text-xs text-ink-600 tabular-nums dark:text-ink-400">
+          <span>
+            Speso {formatAmount(budgetSpent)} di {formatAmount(budgetAmount)}
+          </span>
+          <span>{Math.round(percentUsed)}%</span>
+        </div>
+        {refundIncome > 0 && (
+          // Spiega perché questo tetto è più alto di quello impostato in
+          // "Budget" — vedi computeEffectiveMonthlyBudget.
+          <p className="text-xs text-ink-600 dark:text-ink-400">
+            Il Budget include +{formatAmount(refundIncome)} di rimborsi ricevuti in questo periodo.
+          </p>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -130,7 +191,7 @@ function BudgetBreakdownSection({
   if (lines.length === 0) return null;
 
   return (
-    <CollapsibleSection title={`Spese nel Budget (${lines.length})`} defaultOpen>
+    <CollapsibleSection title="Spese nel Budget" count={lines.length} defaultOpen>
       <div className="flex flex-col gap-3">
         {groupByCalendarDay(lines, (line) => line.date).map((group) => {
           // Somma delle righe del giorno, non delle spese intere — una rata
@@ -141,10 +202,10 @@ function BudgetBreakdownSection({
           return (
             <div key={group.key} className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between">
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-400 dark:text-ink-500">
+                <p className="text-xs font-medium uppercase tracking-wide text-ink-600 dark:text-ink-400">
                   {group.label ?? dateFormatter.format(group.date)}
                 </p>
-                <p className="text-xs font-medium text-ink-400 dark:text-ink-500">{formatAmount(-dayTotal)}</p>
+                <p className="text-xs font-medium text-ink-600 tabular-nums dark:text-ink-400">speso {formatAmount(dayTotal)}</p>
               </div>
               {group.items.map((line) => {
                 // Una riga "spalmata sul Budget" riusa lo stesso campo
@@ -177,10 +238,10 @@ function BudgetBreakdownSection({
                                 isSpread ? ` (spesa ${formatAmount(line.spreadTotalAmount)})` : ""
                               }`}
                           </p>
-                          {meta && <p className="truncate text-xs text-ink-500 dark:text-ink-400">{meta}</p>}
+                          {meta && <p className="truncate text-xs text-ink-600 dark:text-ink-400">{meta}</p>}
                         </div>
                       </div>
-                      <span className="shrink-0 text-sm font-medium text-coral-600 dark:text-coral-400">
+                      <span className="shrink-0 text-sm font-medium text-coral-600 tabular-nums dark:text-coral-400">
                         {formatAmount(-Number(line.amount))}
                       </span>
                     </Card>
@@ -190,10 +251,9 @@ function BudgetBreakdownSection({
             </div>
           );
         })}
-        <p className="text-xs text-ink-400 dark:text-ink-500">
-          Ogni riga che compone lo &quot;Speso&quot; del Budget qui sopra — pagamenti immediati e carta alla data
-          d&apos;acquisto, rate alla loro scadenza, spese spalmate una quota per mese. Clicca per modificare la
-          spesa.
+        <p className="text-xs text-ink-600 dark:text-ink-400">
+          Le spese che contano nel Budget: carta e contanti alla data d&apos;acquisto, rate alla scadenza, spese
+          spalmate una quota al mese. Tocca una riga per modificarla.
         </p>
       </div>
     </CollapsibleSection>
@@ -204,7 +264,7 @@ export function DashboardClient() {
   const utils = trpc.useUtils();
   // undefined => periodo corrente (il server sceglie "oggi"); una volta che
   // si naviga altrove diventa una data concreta dentro il periodo mostrato.
-  const [referenceDate, setReferenceDate] = useState<Date | undefined>(undefined);
+  const [referenceDate, setReferenceDate] = useSharedReferenceDate();
   const { data, isLoading } = trpc.dashboard.summary.useQuery({ referenceDate });
   const [editingExpense, setEditingExpense] = useState<EditableExpense | null>(null);
 
@@ -222,7 +282,16 @@ export function DashboardClient() {
   }
 
   if (isLoading || !data) {
-    return <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>;
+    // Sagome della stessa forma del contenuto: niente salto di layout quando
+    // i dati arrivano.
+    return (
+      <div className="flex w-full max-w-2xl flex-col gap-5" aria-busy="true" aria-label="Caricamento">
+        <div className="mx-auto h-11 w-56 animate-pulse rounded-lg bg-ink-100 dark:bg-ink-900" />
+        <div className="h-44 animate-pulse rounded-xl bg-ink-100 dark:bg-ink-900" />
+        <div className="h-16 animate-pulse rounded-xl bg-ink-100 dark:bg-ink-900" />
+        <div className="h-11 animate-pulse rounded-lg bg-ink-100 dark:bg-ink-900" />
+      </div>
+    );
   }
 
   const {
@@ -254,9 +323,6 @@ export function DashboardClient() {
     setReferenceDate(undefined);
   }
   const budgetAmount = monthlyBudget != null ? Number(monthlyBudget) : null;
-  // Regola ibrida (non sempre = totalExpense) — vedi il commento su
-  // budgetSpent in server/routers/dashboard.ts.
-  const budgetPercentUsed = budgetAmount ? (Number(budgetSpent) / budgetAmount) * 100 : 0;
 
   return (
     // h-full: riempie lo spazio che <main> in app/page.tsx gli lascia (a sua
@@ -265,83 +331,51 @@ export function DashboardClient() {
     // averla "raggiunta" come con position: sticky. Solo il div con
     // overflow-y-auto più sotto scorre.
     <div className="flex h-full w-full max-w-2xl flex-col">
-      <div className="flex flex-col gap-6 pb-4">
-        <div className="flex flex-col gap-2 text-center">
-          <p className="text-sm font-medium uppercase tracking-wide text-ink-500 dark:text-ink-400">
-            {isCurrentPeriod ? "Periodo corrente" : "Periodo"}
-          </p>
-          <div className="flex items-center justify-center gap-2">
-            <Button variant="outline" size="icon" className="shrink-0" onClick={goToPreviousPeriod} aria-label="Periodo precedente">
-              <ChevronLeft className="size-4" />
-            </Button>
-            <h1 className="text-2xl font-semibold text-ink-950 sm:text-3xl dark:text-ink-50">
-              {dateFormatter.format(new Date(period.start))} → {dateFormatter.format(new Date(period.end))}
-            </h1>
-            <Button variant="outline" size="icon" className="shrink-0" onClick={goToNextPeriod} aria-label="Periodo successivo">
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-          {!isCurrentPeriod && (
-            <button type="button" className="text-xs text-ink-500 hover:underline dark:text-ink-400" onClick={goToCurrentPeriod}>
-              Torna a oggi
-            </button>
-          )}
-        </div>
+      <div className="flex flex-col gap-4 pb-4">
+        <h1 className="sr-only">Home</h1>
+        <PeriodSwitcher
+          start={new Date(period.start)}
+          end={new Date(period.end)}
+          isCurrent={isCurrentPeriod}
+          onPrevious={goToPreviousPeriod}
+          onNext={goToNextPeriod}
+          onToday={goToCurrentPeriod}
+        />
 
-        <div className="flex flex-wrap justify-center gap-3">
+        <BudgetHero
+          budgetAmount={budgetAmount}
+          budgetSpent={Number(budgetSpent)}
+          refundIncome={Number(refundIncome)}
+          periodStart={new Date(period.start)}
+          periodEnd={new Date(period.end)}
+        />
+
+        {/* Tre cifre di contesto in una sola riga, non tre card in gara col
+            Budget. "Saldo conti" (non più "Disponibile", ambiguo col Budget):
+            è la somma dei saldi dei conti reali, vedi dashboard.summary. */}
+        <dl className="grid grid-cols-3 divide-x divide-ink-200 rounded-xl border border-ink-200 bg-white py-3 text-center dark:divide-ink-800 dark:border-ink-800 dark:bg-ink-900">
+          <div className="flex flex-col gap-0.5 px-2">
+            <dt className="text-xs text-ink-600 dark:text-ink-400">Entrate</dt>
+            <dd className="text-sm font-semibold text-teal-600 tabular-nums dark:text-teal-400">
+              {formatAmount(totalIncome)}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-0.5 px-2">
+            <dt className="text-xs text-ink-600 dark:text-ink-400">Spese</dt>
+            <dd className="text-sm font-semibold text-coral-600 tabular-nums dark:text-coral-400">
+              {formatAmount(totalExpense)}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-0.5 px-2">
+            <dt className="text-xs text-ink-600 dark:text-ink-400">Saldo conti</dt>
+            <dd className="text-sm font-semibold text-ink-950 tabular-nums dark:text-ink-50">{formatAmount(available)}</dd>
+          </div>
+        </dl>
+
+        <div className="flex flex-wrap justify-center gap-2">
           <NewExpenseDialog />
           <NewIncomeDialog />
           <NewTransferDialog />
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <Card className="flex flex-col gap-1 p-2 text-center sm:p-4">
-            <p className="text-xs text-ink-500 dark:text-ink-400">Entrate</p>
-            <p className="text-sm font-semibold text-teal-600 sm:text-lg dark:text-teal-400">
-              {formatAmount(totalIncome)}
-            </p>
-          </Card>
-          <Card className="flex flex-col gap-1 p-2 text-center sm:p-4">
-            <p className="text-xs text-ink-500 dark:text-ink-400">Spese</p>
-            <p className="text-sm font-semibold text-coral-600 sm:text-lg dark:text-coral-400">
-              {formatAmount(totalExpense)}
-            </p>
-          </Card>
-          <Card className="flex flex-col gap-1 p-2 text-center sm:p-4">
-            <p className="text-xs text-ink-500 dark:text-ink-400">Disponibile</p>
-            <p className="text-sm font-semibold text-ink-950 sm:text-lg dark:text-ink-50">{formatAmount(available)}</p>
-          </Card>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Budget mensile</h2>
-            <Link href="/budget" className="text-xs text-ink-500 hover:underline dark:text-ink-400">
-              {budgetAmount != null ? "Gestisci" : "Imposta"}
-            </Link>
-          </div>
-          {budgetAmount == null ? (
-            <p className="text-sm text-ink-500 dark:text-ink-400">
-              Nessun budget impostato — vai su &quot;Budget&quot; per definirne uno.
-            </p>
-          ) : (
-            <Card className="flex flex-col gap-1 p-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-ink-800 dark:text-ink-200">Speso / Budget</span>
-                <span className="text-ink-500 dark:text-ink-400">
-                  {formatAmount(budgetSpent)} / {formatAmount(budgetAmount)}
-                </span>
-              </div>
-              <BudgetBar percentUsed={budgetPercentUsed} />
-              {Number(refundIncome) > 0 && (
-                // Spiega perché questo tetto è più alto di quello impostato in
-                // "Budget" — vedi computeEffectiveMonthlyBudget.
-                <p className="text-xs text-ink-500 dark:text-ink-400">
-                  di cui +{formatAmount(refundIncome)} da rimborsi di questo periodo
-                </p>
-              )}
-            </Card>
-          )}
         </div>
       </div>
 

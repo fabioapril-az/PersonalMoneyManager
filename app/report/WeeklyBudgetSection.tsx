@@ -62,8 +62,8 @@ export function WeeklyBudgetSection({
   if (monthlyBudget == null) {
     return (
       <div className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Budget settimanale</h2>
-        <p className="text-sm text-ink-500 dark:text-ink-400">
+        <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Budget settimanale</h2>
+        <p className="text-sm text-ink-600 dark:text-ink-400">
           Imposta un Budget mensile (pagina &quot;Budget&quot;) per vedere l&apos;andamento settimanale.
         </p>
       </div>
@@ -77,12 +77,12 @@ export function WeeklyBudgetSection({
 
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Budget settimanale</h2>
+      <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Budget settimanale</h2>
 
       <Card className="flex flex-col gap-1.5 p-3">
         <div className="flex items-center justify-between text-sm">
           <span className="text-ink-800 dark:text-ink-200">Intero periodo</span>
-          <span className="text-xs text-ink-500 dark:text-ink-400">
+          <span className="text-xs text-ink-600 dark:text-ink-400">
             {formatAmount(budgetSpentNumber)} / {formatAmount(monthlyBudgetNumber)}
           </span>
         </div>
@@ -108,22 +108,22 @@ export function WeeklyBudgetSection({
                     <span className="ml-1.5 text-xs font-normal text-teal-600 dark:text-teal-400">· in corso</span>
                   )}
                   {week.isFinal && !isCurrentWeek && (
-                    <span className="ml-1.5 text-xs font-normal text-ink-400 dark:text-ink-500">· conclusa</span>
+                    <span className="ml-1.5 text-xs font-normal text-ink-600 dark:text-ink-400">· conclusa</span>
                   )}
                 </span>
-                <span className="text-xs text-ink-500 dark:text-ink-400">
+                <span className="text-xs text-ink-600 dark:text-ink-400">
                   {dateFormatter.format(start)} → {dateFormatter.format(end)}
                 </span>
               </div>
               <ProgressBar percentUsed={percentUsed} />
-              <span className="text-xs text-ink-500 dark:text-ink-400">
+              <span className="text-xs text-ink-600 dark:text-ink-400">
                 {formatAmount(week.spent)} / {formatAmount(week.adjustedBudget)}
                 {isAdjusted && ` (base ${formatAmount(week.baseBudget)})`}
               </span>
             </Card>
           );
         })}
-        <p className="text-xs text-ink-400 dark:text-ink-500">
+        <p className="text-xs text-ink-600 dark:text-ink-400">
           Una settimana conclusa che sfora o risparmia sposta la differenza sulle settimane successive, abbassando o
           alzando il loro budget.
         </p>

@@ -84,7 +84,7 @@ export function InstallmentScheduleFields({
           <div className="flex flex-col gap-1.5">
             {drafts.map((draft, i) => (
               <div key={i} className="flex items-center gap-2">
-                <span className="w-7 shrink-0 text-right text-xs tabular-nums text-ink-500 dark:text-ink-400">{i + 1}.</span>
+                <span className="w-7 shrink-0 text-right text-xs tabular-nums text-ink-600 dark:text-ink-400">{i + 1}.</span>
                 <Input
                   type="date"
                   aria-label={`Data rata ${i + 1}`}
@@ -103,7 +103,7 @@ export function InstallmentScheduleFields({
             ))}
           </div>
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className={sumMatches ? "text-ink-500 dark:text-ink-400" : "text-coral-600 dark:text-coral-400"}>
+            <span className={sumMatches ? "text-ink-600 dark:text-ink-400" : "text-coral-600 dark:text-coral-400"}>
               Somma rate {currencyFormatter.format(sum)} su {currencyFormatter.format(Number.isFinite(total) ? total : 0)}
             </span>
             <button
@@ -120,7 +120,7 @@ export function InstallmentScheduleFields({
               Hai cambiato il numero di rate: premi “Ricalcola” per rigenerare l&apos;elenco.
             </p>
           )}
-          <p className="text-xs text-ink-500 dark:text-ink-400">
+          <p className="text-xs text-ink-600 dark:text-ink-400">
             Copia date e importi dal piano del venditore. La 1ª rata risulta pagata alla sua data, le altre restano
             in attesa.
           </p>

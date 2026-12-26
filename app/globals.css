@@ -46,7 +46,10 @@
   --color-teal-100: #cdf3ec;
   --color-teal-400: #2dd4c4;
   --color-teal-500: #00b8a9;
-  --color-teal-600: #009488;
+  /* Scuriti (erano #009488 / #e8321d) per il testo piccolo su sfondo
+     chiaro: ora ≥4,5:1 (WCAG AA) sia sul fondo pagina sia sulle card. Nel
+     tema scuro si usano i -400, che già passavano. */
+  --color-teal-600: #00786e;
 
   /* Meno "salmone", più rosso vivo: stesso G/B ridotti a parità di R=255 su
      tutta la scala, non solo un tono. */
@@ -54,11 +57,12 @@
   --color-coral-100: #ffdad2;
   --color-coral-400: #ff6e5c;
   --color-coral-500: #ff4433;
-  --color-coral-600: #e8321d;
+  --color-coral-600: #c8281a;
 
   --color-amber-400: #ffcf4d;
   --color-amber-500: #ffb100;
   --color-amber-600: #db9400;
+  --color-amber-700: #9a6700;
 }
 
 @theme inline {
@@ -112,7 +116,7 @@
   --card-foreground: #101917;
   --popover: #ffffff;
   --popover-foreground: #101917;
-  --primary: #009488;
+  --primary: #00786e;
   --primary-foreground: #ffffff;
   --secondary: #dcece8;
   --secondary-foreground: #101917;
@@ -120,7 +124,7 @@
   --muted-foreground: #536f68;
   --accent: #dcece8;
   --accent-foreground: #101917;
-  --destructive: #ff4433;
+  --destructive: #c8281a;
   --border: #c2ddd7;
   --input: #c2ddd7;
   --ring: #00b8a9;
@@ -130,6 +134,8 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
+  /* Intensità delle tinte pastello dei chip categoria (app/listParts.tsx). */
+  --chip-alpha: 100%;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -169,6 +175,7 @@
     --border: #304742;
     --input: #304742;
     --ring: #2dd4c4;
+    --chip-alpha: 22%;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -191,6 +198,14 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Cifre a larghezza fissa ovunque: è un'app di importi, e le colonne di
+       euro si leggono allineate solo così. */
+    font-variant-numeric: tabular-nums;
+    caret-color: var(--primary);
+    accent-color: var(--primary);
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 25%, transparent);
   }
   html {
     @apply font-sans;

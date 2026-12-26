@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { undoableDelete } from "../undoableDelete";
 import { trpc } from "@/lib/trpc/client";
 import { RECURRING_FREQUENCY_LABELS } from "@/lib/domain/labels";
 import { RECURRING_FREQUENCIES, type RecurringFrequency } from "@/lib/domain/enums";
@@ -124,13 +125,15 @@ function TemplateRow({
     onError: (error) => toast.error(error.message || "Operazione non riuscita."),
   });
 
-  const deleteTemplate = trpc.recurringTemplate.delete.useMutation({
-    onSuccess: () => {
-      toast.success("Ricorrenza eliminata.");
-      invalidateAll();
-    },
-    onError: (error) => toast.error(error.message || "Impossibile eliminare la ricorrenza."),
-  });
+  function deleteTemplate() {
+    undoableDelete({
+      label: `la ricorrenza «${template.name}»`,
+      run: () => utils.client.recurringTemplate.delete.mutate({ id: template.id }),
+      onDone: invalidateAll,
+      successMessage: "Ricorrenza eliminata.",
+      errorMessage: "Impossibile eliminare la ricorrenza.",
+    });
+  }
 
   function handleEditSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -156,11 +159,11 @@ function TemplateRow({
                 {template.category.icon ? `${template.category.icon} ` : ""}
                 {template.name}
               </p>
-              <p className="truncate text-sm text-ink-500 dark:text-ink-400">
+              <p className="truncate text-sm text-ink-600 dark:text-ink-400">
                 {currencyFormatter.format(Number(template.amount))} ·{" "}
                 {RECURRING_FREQUENCY_LABELS[template.frequency as RecurringFrequency]} · {template.account.name}
               </p>
-              <p className="truncate text-xs text-ink-400 dark:text-ink-500">
+              <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                 {template.active
                   ? `Prossima: ${dateFormatter.format(new Date(template.nextRunDate))}`
                   : "In pausa"}
@@ -220,7 +223,7 @@ function TemplateRow({
             <div className="flex flex-col gap-2">
               <Label htmlFor="edit-template-frequency">Frequenza</Label>
               <FrequencySelect id="edit-template-frequency" value={frequency} onChange={setFrequency} />
-              <p className="text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-xs text-ink-600 dark:text-ink-400">
                 Cambia solo le prossime occorrenze, non tocca quelle già generate né la prossima data già in corso.
               </p>
             </div>
@@ -241,12 +244,7 @@ function TemplateRow({
         >
           {template.active ? "Metti in pausa" : "Riattiva"}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={deleteTemplate.isPending}
-          onClick={() => deleteTemplate.mutate({ id: template.id })}
-        >
+        <Button variant="destructive" size="sm" onClick={deleteTemplate}>
           Elimina
         </Button>
       </div>
@@ -316,7 +314,7 @@ export function RecurringTemplatesManager() {
   return (
     <div className="flex w-full max-w-xl flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-ink-950 dark:text-ink-50">Ricorrenze</h2>
+        <h1 className="text-xl font-semibold text-ink-950 dark:text-ink-50">Ricorrenze</h1>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button>+ Nuova ricorrenza</Button>} />
           <DialogContent>
@@ -387,7 +385,7 @@ export function RecurringTemplatesManager() {
                   onChange={(e) => setStartDate(e.target.value)}
                   required
                 />
-                <p className="text-xs text-ink-500 dark:text-ink-400">
+                <p className="text-xs text-ink-600 dark:text-ink-400">
                   Da questa data in poi verrà generata automaticamente, a questa cadenza, una spesa &quot;da
                   confermare&quot; — non conta nel Budget finché non la confermi.
                 </p>
@@ -402,9 +400,9 @@ export function RecurringTemplatesManager() {
         </Dialog>
       </div>
 
-      {isLoading && <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>}
+      {isLoading && <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>}
       {!isLoading && templates?.length === 0 && (
-        <p className="text-sm text-ink-500 dark:text-ink-400">
+        <p className="text-sm text-ink-600 dark:text-ink-400">
           Nessuna ricorrenza ancora — usale per spese fisse come Netflix, assicurazione o mutuo: verranno generate
           automaticamente a ogni scadenza, da confermare in &quot;Movimenti&quot;.
         </p>

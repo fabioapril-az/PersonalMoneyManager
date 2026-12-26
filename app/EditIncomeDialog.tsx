@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { undoableDelete } from "./undoableDelete";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,13 +64,18 @@ export function EditIncomeDialog({
     onError: (error) => toast.error(error.message || "Impossibile aggiornare l'entrata."),
   });
 
-  const deleteIncome = trpc.income.delete.useMutation({
-    onSuccess: () => {
-      toast.success("Entrata eliminata.");
-      invalidateAndClose();
-    },
-    onError: (error) => toast.error(error.message || "Impossibile eliminare l'entrata."),
-  });
+  function handleDelete() {
+    if (!income) return;
+    const id = income.id;
+    onOpenChange(false);
+    undoableDelete({
+      label: `«${income.source}»`,
+      run: () => utils.client.income.delete.mutate({ id }),
+      onDone: () => utils.invalidate(),
+      successMessage: "Entrata eliminata.",
+      errorMessage: "Impossibile eliminare l'entrata.",
+    });
+  }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -145,7 +151,7 @@ export function EditIncomeDialog({
             </Label>
           </div>
           {isRefund && (
-            <p className="text-xs text-ink-500 dark:text-ink-400">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Alza il Budget mensile di questo importo per il periodo in cui cade questa data.
             </p>
           )}
@@ -153,12 +159,7 @@ export function EditIncomeDialog({
             <Button type="submit" disabled={updateIncome.isPending}>
               {updateIncome.isPending ? "Salvataggio…" : "Salva"}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={deleteIncome.isPending}
-              onClick={() => income && deleteIncome.mutate({ id: income.id })}
-            >
+            <Button type="button" variant="destructive" className="mb-3 sm:mr-auto sm:mb-0" onClick={handleDelete}>
               Elimina
             </Button>
           </DialogFooter>

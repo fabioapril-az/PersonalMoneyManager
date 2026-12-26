@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
+import { undoableDelete } from "../undoableDelete";
 import { trpc } from "@/lib/trpc/client";
 import { CASH_MOVEMENT_TYPE_LABELS } from "@/lib/domain/labels";
 import type { CashMovementType } from "@/lib/domain/enums";
@@ -12,6 +12,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EditExpenseDialog, type EditableExpense } from "../EditExpenseDialog";
 import { EditIncomeDialog, type EditableIncome } from "../EditIncomeDialog";
+import { CollapsibleSection, IconChip } from "../listParts";
+import { PeriodSwitcher, useSharedReferenceDate } from "../PeriodSwitcher";
 
 // Spostato fuori dalla dashboard principale (troppa carne al fuoco lì,
 // occupava spazio anche da chiuso) — resta tutto qui, solo un'altra pagina.
@@ -21,57 +23,6 @@ const currencyFormatter = new Intl.NumberFormat("it-IT", { style: "currency", cu
 
 function formatAmount(value: unknown) {
   return currencyFormatter.format(Number(value));
-}
-
-// Tavolozza pastello per il "chip" colorato dietro ogni icona — stessa tinta
-// per la stessa chiave ogni volta, via hash deterministico. Stessa logica di
-// DashboardClient.tsx (duplicata, non condivisa: sono due pagine indipendenti).
-const CHIP_TINTS = ["#ffe4da", "#d7edff", "#ece3ff", "#d9f5ec", "#fff2cf", "#ffe0ec", "#e3f0d9"];
-function chipTint(key: string): string {
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  return CHIP_TINTS[hash % CHIP_TINTS.length];
-}
-
-function IconChip({ icon, tintKey }: { icon: string | null; tintKey: string }) {
-  if (!icon) return null;
-  return (
-    <span
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-base"
-      style={{ backgroundColor: chipTint(tintKey) }}
-    >
-      {icon}
-    </span>
-  );
-}
-
-function CollapsibleSection({
-  title,
-  defaultOpen = false,
-  children,
-}: {
-  title: string;
-  defaultOpen?: boolean;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        className="flex w-full items-center justify-between rounded-xl border border-ink-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:bg-ink-50 dark:border-ink-800 dark:bg-ink-900 dark:hover:bg-ink-800"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <h2 className="text-sm font-medium text-ink-800 dark:text-ink-100">{title}</h2>
-        <ChevronDown
-          className={`size-4 shrink-0 text-teal-600 transition-transform dark:text-teal-400 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-      {open && children}
-    </div>
-  );
 }
 
 type PlannedExpenseItem = {
@@ -96,18 +47,20 @@ function PlannedRecurringSection({ onEdit }: { onEdit: (expense: PlannedExpenseI
   const utils = trpc.useUtils();
   const { data: planned, isLoading } = trpc.expense.listPlanned.useQuery();
 
-  const dismiss = trpc.expense.delete.useMutation({
-    onSuccess: () => {
-      toast.success("Occorrenza ignorata.");
-      utils.expense.listPlanned.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "Impossibile ignorare l'occorrenza."),
-  });
+  function dismiss(expense: PlannedExpenseItem) {
+    undoableDelete({
+      label: `«${expense.description}» per questa volta`,
+      run: () => utils.client.expense.delete.mutate({ id: expense.id }),
+      onDone: () => utils.expense.listPlanned.invalidate(),
+      successMessage: "Occorrenza ignorata.",
+      errorMessage: "Impossibile ignorare l'occorrenza.",
+    });
+  }
 
   if (isLoading || !planned || planned.length === 0) return null;
 
   return (
-    <CollapsibleSection title={`Ricorrenze da confermare (${planned.length})`} defaultOpen>
+    <CollapsibleSection title="Ricorrenze da confermare" count={planned.length} tone="attention" defaultOpen>
       <div className="flex flex-col gap-2">
         {planned.map((expense) => (
           <Card key={expense.id} className="flex flex-row items-center justify-between gap-3 p-3">
@@ -119,20 +72,20 @@ function PlannedRecurringSection({ onEdit }: { onEdit: (expense: PlannedExpenseI
               <IconChip icon={expense.category.icon} tintKey={expense.description} />
               <div className="min-w-0">
                 <p className="truncate text-sm text-ink-800 dark:text-ink-200">{expense.description}</p>
-                <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+                <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                   {expense.category.name} · {dateFormatter.format(new Date(expense.date))}
                 </p>
               </div>
             </button>
             <div className="flex shrink-0 items-center gap-2">
               <span className="text-sm font-medium text-ink-950 dark:text-ink-50">{formatAmount(expense.amount)}</span>
-              <Button size="sm" variant="outline" disabled={dismiss.isPending} onClick={() => dismiss.mutate({ id: expense.id })}>
+              <Button size="sm" variant="outline" onClick={() => dismiss(expense)}>
                 Ignora
               </Button>
             </div>
           </Card>
         ))}
-        <p className="text-xs text-ink-400 dark:text-ink-500">
+        <p className="text-xs text-ink-600 dark:text-ink-400">
           Generate automaticamente da una ricorrenza — non contano nel Budget finché non le confermi (aprila per
           correggere l&apos;importo se serve, poi Conferma) o le ignori per questa volta.
         </p>
@@ -197,7 +150,7 @@ function PendingScheduleCard({
             {schedule.paymentPlan.type === "INSTALLMENTS" &&
               ` · rata ${schedule.installmentNo}/${schedule.paymentPlan.installmentsCount}`}
           </p>
-          <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+          <p className="truncate text-xs text-ink-600 dark:text-ink-400">
             {schedule.paymentPlan.account.name} · addebito {dateFormatter.format(new Date(schedule.dueDate))}
           </p>
         </div>
@@ -246,7 +199,7 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
   return (
     <>
       {overdueInstallments.length > 0 && (
-        <CollapsibleSection title={`Rate scadute da segnare pagate (${overdueInstallments.length})`} defaultOpen>
+        <CollapsibleSection title="Rate scadute da segnare pagate" count={overdueInstallments.length} tone="attention" defaultOpen>
           <div className="flex flex-col gap-2">
             {overdueInstallments.map((schedule) => (
               <PendingScheduleCard
@@ -257,7 +210,7 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
                 onEdit={() => onEditExpense(schedule.paymentPlan.expense.id)}
               />
             ))}
-            <p className="text-xs text-ink-400 dark:text-ink-500">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               La data di addebito è già passata: se la rata è stata pagata, segnala pagata così il saldo del conto
               torna giusto. Nel Budget contano già comunque.
             </p>
@@ -265,7 +218,7 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
         </CollapsibleSection>
       )}
       {upcomingInstallments.length > 0 && (
-        <CollapsibleSection title={`Rate in corso (${upcomingInstallments.length})`}>
+        <CollapsibleSection title="Rate in corso" count={upcomingInstallments.length}>
           <div className="flex flex-col gap-2">
             {upcomingInstallments.map((schedule) => (
               <PendingScheduleCard
@@ -276,14 +229,14 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
                 onEdit={() => onEditExpense(schedule.paymentPlan.expense.id)}
               />
             ))}
-            <p className="text-xs text-ink-400 dark:text-ink-500">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Rate dei prossimi mesi, non ancora dovute — il pulsante serve solo se ne paghi una in anticipo.
             </p>
           </div>
         </CollapsibleSection>
       )}
       {cardCharges.length > 0 && (
-        <CollapsibleSection title={`Carta di credito in attesa (${cardCharges.length})`}>
+        <CollapsibleSection title="Carta di credito in attesa" count={cardCharges.length}>
           <div className="flex flex-col gap-2">
             {cardCharges.map((schedule) => (
               <PendingScheduleCard
@@ -294,7 +247,7 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
                 onEdit={() => onEditExpense(schedule.paymentPlan.expense.id)}
               />
             ))}
-            <p className="text-xs text-ink-400 dark:text-ink-500">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Acquisti non ancora fatturati — verranno saldati da soli alla data di addebito, nessuna azione
               richiesta (il pulsante serve solo se sai già che è avvenuto prima del previsto).
             </p>
@@ -312,19 +265,20 @@ function PendingSchedulesSection({ onEditExpense }: { onEditExpense: (expenseId:
 function CashMovementsSection({ movements }: { movements: CashMovementItem[] }) {
   const utils = trpc.useUtils();
 
-  const deleteTransfer = trpc.transfer.delete.useMutation({
-    onSuccess: () => {
-      toast.success("Trasferimento eliminato.");
-      utils.dashboard.summary.invalidate();
-      utils.account.list.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "Impossibile eliminare il trasferimento."),
-  });
+  function deleteTransfer(transferGroupId: string, description: string | null) {
+    undoableDelete({
+      label: description ? `«${description}»` : "il trasferimento",
+      run: () => utils.client.transfer.delete.mutate({ transferGroupId }),
+      onDone: () => Promise.all([utils.dashboard.summary.invalidate(), utils.account.list.invalidate()]),
+      successMessage: "Trasferimento eliminato.",
+      errorMessage: "Impossibile eliminare il trasferimento.",
+    });
+  }
 
   if (movements.length === 0) return null;
 
   return (
-    <CollapsibleSection title={`Movimenti di cassa (${movements.length})`}>
+    <CollapsibleSection title="Movimenti di cassa" count={movements.length}>
       <div className="flex flex-col gap-2">
         {movements.map((movement) => {
           const schedule = movement.paymentSchedule;
@@ -345,7 +299,7 @@ function CashMovementsSection({ movements }: { movements: CashMovementItem[] }) 
                       schedule.paymentPlan.type === "INSTALLMENTS" &&
                       ` · rata ${schedule.installmentNo}/${schedule.paymentPlan.installmentsCount}`}
                   </p>
-                  <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+                  <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                     {movement.account.name} · {dateFormatter.format(new Date(movement.date))}
                     {typeLabel ? ` · ${typeLabel}` : ""}
                   </p>
@@ -365,9 +319,8 @@ function CashMovementsSection({ movements }: { movements: CashMovementItem[] }) 
                 {movement.transferGroupId && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    disabled={deleteTransfer.isPending}
-                    onClick={() => deleteTransfer.mutate({ transferGroupId: movement.transferGroupId! })}
+                    variant="destructive"
+                    onClick={() => deleteTransfer(movement.transferGroupId!, movement.description)}
                   >
                     Elimina
                   </Button>
@@ -376,7 +329,7 @@ function CashMovementsSection({ movements }: { movements: CashMovementItem[] }) 
             </Card>
           );
         })}
-        <p className="text-xs text-ink-400 dark:text-ink-500">
+        <p className="text-xs text-ink-600 dark:text-ink-400">
           Quello che è successo davvero sui conti in questo periodo — comprese rate e addebiti carta saldati ora,
           anche se decisi in un periodo precedente.
         </p>
@@ -387,7 +340,7 @@ function CashMovementsSection({ movements }: { movements: CashMovementItem[] }) 
 
 export function MovimentiClient() {
   const utils = trpc.useUtils();
-  const [referenceDate, setReferenceDate] = useState<Date | undefined>(undefined);
+  const [referenceDate, setReferenceDate] = useSharedReferenceDate();
   const { data, isLoading } = trpc.dashboard.summary.useQuery({ referenceDate });
   const [editingExpense, setEditingExpense] = useState<EditableExpense | null>(null);
   const [editingIncome, setEditingIncome] = useState<EditableIncome | null>(null);
@@ -405,7 +358,7 @@ export function MovimentiClient() {
   }
 
   if (isLoading || !data) {
-    return <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>;
+    return <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>;
   }
 
   const { period, isCurrentPeriod, periodExpenses, periodIncomes, cashMovements } = data;
@@ -472,27 +425,16 @@ export function MovimentiClient() {
 
   return (
     <div className="flex w-full max-w-2xl flex-col gap-8">
-      <div className="flex flex-col gap-2 text-center">
-        <h1 className="text-lg font-semibold text-ink-950 dark:text-ink-50">Movimenti</h1>
-        <p className="text-sm font-medium uppercase tracking-wide text-ink-500 dark:text-ink-400">
-          {isCurrentPeriod ? "Periodo corrente" : "Periodo"}
-        </p>
-        <div className="flex items-center justify-center gap-2">
-          <Button variant="outline" size="icon" className="shrink-0" onClick={goToPreviousPeriod} aria-label="Periodo precedente">
-            <ChevronLeft className="size-4" />
-          </Button>
-          <p className="text-base font-semibold text-ink-950 dark:text-ink-50">
-            {dateFormatter.format(new Date(period.start))} → {dateFormatter.format(new Date(period.end))}
-          </p>
-          <Button variant="outline" size="icon" className="shrink-0" onClick={goToNextPeriod} aria-label="Periodo successivo">
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-        {!isCurrentPeriod && (
-          <button type="button" className="text-xs text-ink-500 hover:underline dark:text-ink-400" onClick={goToCurrentPeriod}>
-            Torna a oggi
-          </button>
-        )}
+      <div className="flex flex-col gap-3">
+        <h1 className="text-xl font-semibold text-ink-950 dark:text-ink-50">Movimenti</h1>
+        <PeriodSwitcher
+          start={new Date(period.start)}
+          end={new Date(period.end)}
+          isCurrent={isCurrentPeriod}
+          onPrevious={goToPreviousPeriod}
+          onNext={goToNextPeriod}
+          onToday={goToCurrentPeriod}
+        />
       </div>
 
       <PlannedRecurringSection onEdit={setEditingExpense} />
@@ -501,10 +443,10 @@ export function MovimentiClient() {
 
       <CashMovementsSection movements={cashMovements} />
 
-      <CollapsibleSection title={`Spese e entrate (${movements.length})`} defaultOpen>
+      <CollapsibleSection title="Spese e entrate" count={movements.length} defaultOpen>
         <div className="flex flex-col gap-3">
           {movements.length === 0 && (
-            <p className="text-sm text-ink-500 dark:text-ink-400">Nessun movimento in questo periodo.</p>
+            <p className="text-sm text-ink-600 dark:text-ink-400">Nessun movimento in questo periodo.</p>
           )}
           {groupByCalendarDay(movements, (m) => m.date).map((group) => {
             // Solo le spese, non il netto con le entrate: "quanto ho speso
@@ -516,11 +458,11 @@ export function MovimentiClient() {
             return (
               <div key={group.key} className="flex flex-col gap-2">
                 <div className="flex items-baseline justify-between">
-                  <p className="text-xs font-medium uppercase tracking-wide text-ink-400 dark:text-ink-500">
+                  <p className="text-xs font-medium uppercase tracking-wide text-ink-600 dark:text-ink-400">
                     {group.label ?? dateFormatter.format(group.date)}
                   </p>
                   {daySpent > 0 && (
-                    <p className="text-xs font-medium text-ink-400 dark:text-ink-500">speso {formatAmount(daySpent)}</p>
+                    <p className="text-xs font-medium text-ink-600 dark:text-ink-400">speso {formatAmount(daySpent)}</p>
                   )}
                 </div>
                 {group.items.map((movement) => (
@@ -538,7 +480,7 @@ export function MovimentiClient() {
                         <div className="min-w-0">
                           <p className="truncate text-sm text-ink-800 dark:text-ink-200">{movement.label}</p>
                           {movement.sublabel && (
-                            <p className="truncate text-xs text-ink-500 dark:text-ink-400">{movement.sublabel}</p>
+                            <p className="truncate text-xs text-ink-600 dark:text-ink-400">{movement.sublabel}</p>
                           )}
                         </div>
                       </div>
@@ -555,8 +497,8 @@ export function MovimentiClient() {
               </div>
             );
           })}
-          <p className="text-xs text-ink-400 dark:text-ink-500">
-            Le decisioni di spesa/entrata di questo periodo — clicca per modificare o eliminare.
+          <p className="text-xs text-ink-600 dark:text-ink-400">
+            Spese ed entrate che hai registrato in questo periodo, alla loro data. Tocca una riga per modificarla o eliminarla.
           </p>
         </div>
       </CollapsibleSection>

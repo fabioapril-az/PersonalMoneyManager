@@ -9,6 +9,7 @@ import type { CashMovementType } from "@/lib/domain/enums";
 import { shiftCalendarMonths, type CalendarMonth } from "@/lib/domain/calendarMonth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { IconChip } from "../../listParts";
 
 // Stesso formatter/tavolozza di MovimentiClient.tsx (duplicati apposta,
 // pagine indipendenti — vedi la convenzione già stabilita nel progetto).
@@ -25,27 +26,6 @@ function formatAmount(value: unknown) {
   return currencyFormatter.format(Number(value));
 }
 
-const CHIP_TINTS = ["#ffe4da", "#d7edff", "#ece3ff", "#d9f5ec", "#fff2cf", "#ffe0ec", "#e3f0d9"];
-function chipTint(key: string): string {
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  return CHIP_TINTS[hash % CHIP_TINTS.length];
-}
-
-function IconChip({ icon, tintKey }: { icon: string | null; tintKey: string }) {
-  if (!icon) return null;
-  return (
-    <span
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-base"
-      style={{ backgroundColor: chipTint(tintKey) }}
-    >
-      {icon}
-    </span>
-  );
-}
-
 // Per verificare un addebito reale (es. l'estratto conto della carta di
 // credito arrivato oggi) contro quello che l'app ha registrato — a
 // differenza di "Movimenti di cassa" in app/movimenti, che mescola tutti i
@@ -56,7 +36,7 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
   const { data, isLoading } = trpc.account.listMovements.useQuery({ accountId, referenceDate });
 
   if (isLoading || !data) {
-    return <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>;
+    return <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>;
   }
 
   const { account, month, isCurrentMonth, movements, total, expenses, expensesTotal } = data;
@@ -79,14 +59,14 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
   return (
     <div className="flex w-full max-w-2xl flex-col gap-6">
       <div className="w-full">
-        <Link href="/conti" className="text-sm text-ink-500 hover:underline dark:text-ink-400">
+        <Link href="/conti" className="text-sm text-ink-600 hover:underline dark:text-ink-400">
           ← Torna ai conti
         </Link>
       </div>
 
       <div className="flex flex-col gap-2 text-center">
         <h1 className="text-lg font-semibold text-ink-950 dark:text-ink-50">{account.name}</h1>
-        <p className="text-sm font-medium uppercase tracking-wide text-ink-500 dark:text-ink-400">
+        <p className="text-sm font-medium uppercase tracking-wide text-ink-600 dark:text-ink-400">
           {isCurrentMonth ? "Mese corrente" : "Mese"}
         </p>
         <div className="flex items-center justify-center gap-2">
@@ -101,11 +81,11 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
           </Button>
         </div>
         {!isCurrentMonth && (
-          <button type="button" className="text-xs text-ink-500 hover:underline dark:text-ink-400" onClick={goToCurrentMonth}>
+          <button type="button" className="text-xs text-ink-600 hover:underline dark:text-ink-400" onClick={goToCurrentMonth}>
             Torna a oggi
           </button>
         )}
-        <p className="text-xs text-ink-400 dark:text-ink-500">
+        <p className="text-xs text-ink-600 dark:text-ink-400">
           Mese solare, non il periodo 27→26 usato nel resto dell&apos;app — per confrontare con un vero estratto
           conto.
         </p>
@@ -113,7 +93,7 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Spese di questo mese ({expenses.length})</h2>
+          <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Spese di questo mese ({expenses.length})</h2>
           <span
             className={`text-sm font-semibold ${
               Number(expensesTotal) > 0 ? "text-coral-600 dark:text-coral-400" : "text-ink-950 dark:text-ink-50"
@@ -122,13 +102,13 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
             {formatAmount(expensesTotal)}
           </span>
         </div>
-        <p className="text-xs text-ink-400 dark:text-ink-500">
+        <p className="text-xs text-ink-600 dark:text-ink-400">
           Data d&apos;ACQUISTO — cosa hai comprato con questo conto in questo mese, comprese le spese non ancora
           addebitate (carta di credito). È l&apos;elenco confrontabile con &quot;le transazioni di questo mese&quot;
           di un vero estratto conto.
         </p>
         {expenses.length === 0 && (
-          <p className="text-sm text-ink-500 dark:text-ink-400">Nessuna spesa registrata su questo conto in questo mese.</p>
+          <p className="text-sm text-ink-600 dark:text-ink-400">Nessuna spesa registrata su questo conto in questo mese.</p>
         )}
         {expenses.map((expense) => (
           <Card key={expense.id} className="flex flex-row items-center justify-between gap-3 p-3">
@@ -139,7 +119,7 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
                   {expense.description}
                   {expense.paymentPlan?.type === "INSTALLMENTS" && ` · ${expense.paymentPlan?.installmentsCount} rate`}
                 </p>
-                <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+                <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                   {expense.category.name} · {dateFormatter.format(new Date(expense.date))}
                 </p>
               </div>
@@ -153,7 +133,7 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Movimenti reali di questo mese ({movements.length})</h2>
+          <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Movimenti reali di questo mese ({movements.length})</h2>
           <span
             className={`text-sm font-semibold ${
               Number(total) < 0 ? "text-coral-600 dark:text-coral-400" : "text-teal-600 dark:text-teal-400"
@@ -162,12 +142,12 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
             {formatAmount(total)}
           </span>
         </div>
-        <p className="text-xs text-ink-400 dark:text-ink-500">
+        <p className="text-xs text-ink-600 dark:text-ink-400">
           Data del vero movimento di cassa — per carta di credito è sempre il mese SUCCESSIVO a quello d&apos;acquisto
           (data di fatturazione, PRD sezione 6). Confrontalo con quanto ti è stato realmente addebitato.
         </p>
         {movements.length === 0 && (
-          <p className="text-sm text-ink-500 dark:text-ink-400">Nessun movimento su questo conto in questo mese.</p>
+          <p className="text-sm text-ink-600 dark:text-ink-400">Nessun movimento su questo conto in questo mese.</p>
         )}
         {movements.map((movement) => {
           const schedule = movement.paymentSchedule;
@@ -186,7 +166,7 @@ export function AccountMovementsClient({ accountId }: { accountId: string }) {
                       schedule.paymentPlan.type === "INSTALLMENTS" &&
                       ` · rata ${schedule.installmentNo}/${schedule.paymentPlan.installmentsCount}`}
                   </p>
-                  <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+                  <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                     {dateFormatter.format(new Date(movement.date))}
                     {typeLabel ? ` · ${typeLabel}` : ""}
                   </p>

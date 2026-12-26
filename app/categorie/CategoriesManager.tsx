@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { undoableDelete } from "../undoableDelete";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,13 +40,15 @@ function CategoryRow({
     onError: (error) => toast.error(error.message || "Impossibile aggiornare l'icona."),
   });
 
-  const deleteCategory = trpc.category.delete.useMutation({
-    onSuccess: () => {
-      toast.success("Categoria eliminata.");
-      utils.category.list.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "Impossibile eliminare la categoria."),
-  });
+  function deleteCategory() {
+    undoableDelete({
+      label: `la categoria «${category.name}»`,
+      run: () => utils.client.category.delete.mutate({ id: category.id }),
+      onDone: () => utils.category.list.invalidate(),
+      successMessage: "Categoria eliminata.",
+      errorMessage: "Impossibile eliminare la categoria.",
+    });
+  }
 
   return (
     <div className="flex items-center justify-between gap-2">
@@ -81,11 +84,10 @@ function CategoryRow({
         </DialogContent>
       </Dialog>
       <Button
-        variant={indented ? "ghost" : "outline"}
+        variant="ghost"
         size="sm"
-        className="shrink-0"
-        disabled={deleteCategory.isPending}
-        onClick={() => deleteCategory.mutate({ id: category.id })}
+        className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+        onClick={deleteCategory}
       >
         Elimina
       </Button>
@@ -131,7 +133,7 @@ export function CategoriesManager() {
   return (
     <div className="flex w-full max-w-xl flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-ink-950 dark:text-ink-50">Categorie</h2>
+        <h1 className="text-xl font-semibold text-ink-950 dark:text-ink-50">Categorie</h1>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button>+ Nuova categoria</Button>} />
           <DialogContent>
@@ -174,9 +176,9 @@ export function CategoriesManager() {
         </Dialog>
       </div>
 
-      {isLoading && <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>}
+      {isLoading && <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>}
       {!isLoading && topLevel.length === 0 && (
-        <p className="text-sm text-ink-500 dark:text-ink-400">
+        <p className="text-sm text-ink-600 dark:text-ink-400">
           Nessuna categoria ancora — creane una per iniziare a classificare le spese.
         </p>
       )}

@@ -47,7 +47,9 @@ function buildCategoryOptions(
   return options;
 }
 
-export function NewExpenseDialog() {
+// trigger: la barra in basso (app/BottomNav.tsx) apre questo stesso dialog
+// dal suo "+" centrale, da qualunque pagina — non solo dal pulsante in Home.
+export function NewExpenseDialog({ trigger }: { trigger?: React.ReactElement } = {}) {
   const utils = trpc.useUtils();
   const { data: categories } = trpc.category.list.useQuery();
   const { data: accounts } = trpc.account.list.useQuery();
@@ -178,7 +180,7 @@ export function NewExpenseDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="lg">+ Spesa</Button>} />
+      <DialogTrigger render={trigger ?? <Button size="lg">+ Spesa</Button>} />
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nuova spesa</DialogTitle>
@@ -210,7 +212,7 @@ export function NewExpenseDialog() {
               </SelectContent>
             </Select>
             {categoryOptions.length === 0 && (
-              <p className="text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-xs text-ink-600 dark:text-ink-400">
                 Nessuna categoria — creane una in &quot;Categorie&quot; prima di continuare.
               </p>
             )}
@@ -230,12 +232,12 @@ export function NewExpenseDialog() {
               </SelectContent>
             </Select>
             {activeAccounts.length === 0 && (
-              <p className="text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-xs text-ink-600 dark:text-ink-400">
                 Nessun conto — creane uno in &quot;Conti&quot; prima di continuare.
               </p>
             )}
             {statementPreview && (
-              <p className="text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-xs text-ink-600 dark:text-ink-400">
                 Verrà addebitata il {statementDateFormatter.format(statementPreview)}, non subito.
               </p>
             )}
@@ -269,7 +271,7 @@ export function NewExpenseDialog() {
             </Label>
           </div>
           {!isRecurringCost && (
-            <p className="text-xs text-ink-500 dark:text-ink-400">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Spesa occasionale: resta contata in tutto come sempre, ma non entra nel totale &quot;Spese
               ricorrenti&quot; del Report.
             </p>
@@ -301,7 +303,7 @@ export function NewExpenseDialog() {
                 required
               />
               {installmentAmounts && !installmentDrafts && (
-                <p className="text-xs text-ink-500 dark:text-ink-400">
+                <p className="text-xs text-ink-600 dark:text-ink-400">
                   {installmentAmounts.length} rate: la 1ª (
                   {new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(
                     installmentAmounts[0]
@@ -348,7 +350,7 @@ export function NewExpenseDialog() {
                 onChange={(e) => setBudgetSpreadPeriods(e.target.value)}
                 required
               />
-              <p className="text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-xs text-ink-600 dark:text-ink-400">
                 Per bollette bimestrali o spese straordinarie: esce dal conto per intero, subito, come sempre — solo
                 il Budget mensile ne leggerà una quota
                 {budgetSpreadShare != null &&
@@ -372,12 +374,14 @@ export function NewExpenseDialog() {
             </Label>
           </div>
           {isExcludedFromBudget && (
-            <p className="text-xs text-ink-500 dark:text-ink-400">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Per spese finanziate da risparmi già accantonati (es. un viaggio): esce dal conto per intero come
               sempre, e resta visibile in Report/Spese e entrate — ma non conta mai nel Budget mensile.
             </p>
           )}
-          <DialogFooter>
+          {/* Sticky: il form è lungo e scorre — "Salva" resta sempre a portata
+              di pollice invece di stare in fondo allo scroll. */}
+          <DialogFooter className="sticky bottom-0 z-10 bg-popover">
             <Button type="submit" disabled={createExpense.isPending}>
               {createExpense.isPending ? "Registrazione…" : "Registra spesa"}
             </Button>

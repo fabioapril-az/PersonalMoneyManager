@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { PeriodSwitcher, useSharedReferenceDate } from "../PeriodSwitcher";
 import {
   GRANULARITY_PERIOD_COUNT,
   getCurrentFinancialPeriod,
@@ -138,7 +139,7 @@ function CategoryRow({ item, color }: { item: CategoryBreakdownItem; color: stri
         </span>
         <span className="shrink-0 text-sm font-medium text-ink-950 dark:text-ink-50">{formatAmount(item.amount)}</span>
         {hasExpenses && (
-          <ChevronDown className={`size-4 shrink-0 text-ink-400 transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown className={`size-4 shrink-0 text-ink-600 transition-transform ${open ? "rotate-180" : ""}`} />
         )}
       </button>
       {open && hasExpenses && (
@@ -147,7 +148,7 @@ function CategoryRow({ item, color }: { item: CategoryBreakdownItem; color: stri
             <div key={expense.id} className="flex items-center justify-between gap-2 px-2 py-1.5">
               <div className="min-w-0">
                 <p className="truncate text-sm text-ink-800 dark:text-ink-200">{expense.description}</p>
-                <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+                <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                   {dateFormatter.format(new Date(expense.date))}
                   {expense.categoryName !== item.name ? ` · ${expense.categoryName}` : ""}
                 </p>
@@ -172,13 +173,18 @@ type TrendPoint = {
 // Nessuna libreria di grafici (coerente con BudgetBar in DashboardClient.tsx)
 // — due barre per periodo, altezza relativa al valore più alto tra tutti i
 // periodi/serie mostrati, così le colonne restano comparabili tra loro.
+// Ogni colonna è un pulsante: su telefono il "title" al passaggio del mouse
+// non esiste, quindi i valori del periodo toccato compaiono sotto il grafico
+// (di default l'ultimo periodo).
 function TrendChart({ trend }: { trend: TrendPoint[] }) {
   const maxValue = Math.max(1, ...trend.flatMap((t) => [Number(t.totalIncome), Number(t.totalExpense)]));
   const maxBarHeight = 96;
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selected = trend.find((t) => t.period.key === selectedKey) ?? trend[trend.length - 1];
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-4 text-xs text-ink-500 dark:text-ink-400">
+      <div className="flex items-center gap-4 text-xs text-ink-600 dark:text-ink-400">
         <span className="flex items-center gap-1">
           <span className="size-2 rounded-full bg-teal-500 dark:bg-teal-400" /> Entrate
         </span>
@@ -191,10 +197,15 @@ function TrendChart({ trend }: { trend: TrendPoint[] }) {
           const incomeHeight = (Number(t.totalIncome) / maxValue) * maxBarHeight;
           const expenseHeight = (Number(t.totalExpense) / maxValue) * maxBarHeight;
           return (
-            <div
+            <button
+              type="button"
               key={t.period.key}
-              className="flex flex-1 flex-col items-center gap-1"
-              title={`${dateFormatter.format(new Date(t.period.start))} → ${dateFormatter.format(new Date(t.period.end))} · Entrate ${formatAmount(
+              onClick={() => setSelectedKey(t.period.key)}
+              aria-pressed={selected?.period.key === t.period.key}
+              className={`flex flex-1 flex-col items-center gap-1 rounded-md py-1 ${
+                selected?.period.key === t.period.key ? "bg-ink-100 dark:bg-ink-800" : ""
+              }`}
+              aria-label={`${dateFormatter.format(new Date(t.period.start))} → ${dateFormatter.format(new Date(t.period.end))} · Entrate ${formatAmount(
                 t.totalIncome
               )} · Spese ${formatAmount(t.totalExpense)}`}
             >
@@ -202,13 +213,20 @@ function TrendChart({ trend }: { trend: TrendPoint[] }) {
                 <div className="w-2.5 rounded-t bg-teal-500 dark:bg-teal-400" style={{ height: incomeHeight }} />
                 <div className="w-2.5 rounded-t bg-coral-500 dark:bg-coral-400" style={{ height: expenseHeight }} />
               </div>
-              <span className="text-[10px] text-ink-500 dark:text-ink-400">
+              <span className="text-[11px] text-ink-600 dark:text-ink-400">
                 {monthFormatter.format(new Date(t.period.start))}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
+      {selected && (
+        <p className="text-center text-xs text-ink-700 tabular-nums dark:text-ink-300" aria-live="polite">
+          {dateFormatter.format(new Date(selected.period.start))} → {dateFormatter.format(new Date(selected.period.end))}:{" "}
+          <span className="text-teal-600 dark:text-teal-400">entrate {formatAmount(selected.totalIncome)}</span> ·{" "}
+          <span className="text-coral-600 dark:text-coral-400">spese {formatAmount(selected.totalExpense)}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -265,7 +283,7 @@ export function ReportClient() {
   // interno. Cambiare granularità mantiene lo stesso periodo-ancora (quello
   // più recente della finestra) e ricalcola solo la dimensione della
   // finestra, invece di saltare sempre a "oggi".
-  const [referenceDate, setReferenceDate] = useState<Date | undefined>(undefined);
+  const [referenceDate, setReferenceDate] = useSharedReferenceDate();
   const [onlyRecurring, setOnlyRecurring] = useState(true);
 
   // Testata (periodo mostrato, estremi della finestra, "siamo su oggi?")
@@ -307,43 +325,35 @@ export function ReportClient() {
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-8">
-      <div className="flex flex-col gap-3 text-center">
-        <h1 className="text-lg font-semibold text-ink-950 dark:text-ink-50">Report</h1>
+      <div className="flex flex-col gap-3">
+        <h1 className="text-xl font-semibold text-ink-950 dark:text-ink-50">Report</h1>
         <ReportViewSelector value={view} onChange={setView} />
         {view === "OVERVIEW" && <GranularitySelector value={granularity} onChange={setGranularity} />}
-        <div className="flex items-center justify-center gap-2">
-          <Button variant="outline" size="icon" className="shrink-0" onClick={goToPreviousWindow} aria-label="Periodo precedente">
-            <ChevronLeft className="size-4" />
-          </Button>
-          <p className="text-sm text-ink-600 dark:text-ink-300">
-            {dateFormatter.format(windowStart)} → {dateFormatter.format(windowEnd)}
-          </p>
-          <Button variant="outline" size="icon" className="shrink-0" onClick={goToNextWindow} aria-label="Periodo successivo">
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-        {!isCurrentPeriod && (
-          <button type="button" className="text-xs text-ink-500 hover:underline dark:text-ink-400" onClick={goToCurrentWindow}>
-            Torna a oggi
-          </button>
-        )}
+        <PeriodSwitcher
+          start={windowStart}
+          end={windowEnd}
+          isCurrent={isCurrentPeriod}
+          onPrevious={goToPreviousWindow}
+          onNext={goToNextWindow}
+          onToday={goToCurrentWindow}
+        />
       </div>
 
       {view === "OVERVIEW" &&
         (summary.data ? (
           <>
             <div className="flex flex-col gap-4">
-              <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Dove vanno i miei soldi</h2>
+              <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Dove vanno i miei soldi</h2>
               <div className="flex items-center justify-center gap-8">
                 <div className="flex flex-col items-center gap-1">
-                  <span className="text-xs text-ink-500 dark:text-ink-400">Entrate</span>
-                  <span className="text-lg font-semibold text-ink-500 dark:text-ink-400">
+                  <span className="text-xs text-ink-600 dark:text-ink-400">Entrate</span>
+                  <span className="text-lg font-semibold text-teal-600 tabular-nums dark:text-teal-400">
                     {formatAmount(summary.data.totalIncome)}
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-1">
-                  <span className="text-xs text-ink-500 dark:text-ink-400">Spese</span>
-                  <span className="text-lg font-semibold text-coral-600 dark:text-coral-400">
+                  <span className="text-xs text-ink-600 dark:text-ink-400">Spese</span>
+                  <span className="text-lg font-semibold text-coral-600 tabular-nums dark:text-coral-400">
                     {formatAmount(summary.data.totalExpense)}
                   </span>
                 </div>
@@ -353,7 +363,7 @@ export function ReportClient() {
                   sottoinsieme di Spese (le spese col flag "Spesa ricorrente"),
                   non una grandezza indipendente — vedi totalRecurringExpense
                   in server/routers/report.ts. */}
-              <p className="text-center text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-center text-xs text-ink-600 dark:text-ink-400">
                 di cui spese ricorrenti:{" "}
                 <span className="font-medium">{formatAmount(summary.data.totalRecurringExpense)}</span>
                 {Number(summary.data.totalExpense) > 0 &&
@@ -361,7 +371,7 @@ export function ReportClient() {
               </p>
 
               {summary.data.categoryBreakdown.length === 0 ? (
-                <p className="text-center text-sm text-ink-500 dark:text-ink-400">Nessuna spesa in questo periodo.</p>
+                <p className="text-center text-sm text-ink-600 dark:text-ink-400">Nessuna spesa in questo periodo.</p>
               ) : (
                 <>
                   <CategoryPieChart items={summary.data.categoryBreakdown} />
@@ -375,7 +385,7 @@ export function ReportClient() {
             </div>
 
             <div className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">
+              <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">
                 Andamento (ultimi {summary.data.trend.length} periodi)
               </h2>
               <Card className="p-4">
@@ -384,7 +394,7 @@ export function ReportClient() {
             </div>
           </>
         ) : (
-          <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>
+          <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>
         ))}
 
       {view === "WEEKLY" &&
@@ -396,7 +406,7 @@ export function ReportClient() {
             isCurrentPeriod={weeklyBudget.data.isCurrentPeriod}
           />
         ) : (
-          <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>
+          <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>
         ))}
 
       {view === "BUDGET_BY_CATEGORY" &&
@@ -407,7 +417,7 @@ export function ReportClient() {
             onOnlyRecurringChange={setOnlyRecurring}
           />
         ) : (
-          <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>
+          <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>
         ))}
     </div>
   );

@@ -11,6 +11,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      // Sopra la barra di navigazione fissa (h-16 + safe area, vedi
+      // app/BottomNav.tsx): in basso al centro, dove il pollice arriva al
+      // pulsante "Annulla" delle eliminazioni, senza coprire il "+".
+      position="bottom-center"
+      offset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
+      mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />

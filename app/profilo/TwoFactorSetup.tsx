@@ -47,12 +47,12 @@ export function TwoFactorSetup() {
   });
 
   if (isLoading || !me) {
-    return <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>;
+    return <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>;
   }
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
-      <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Verifica in due passaggi</h2>
+      <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Verifica in due passaggi</h2>
 
       {me.totpEnabled && !disableOpen && (
         <Card className="flex flex-col gap-2 p-3">
@@ -65,7 +65,7 @@ export function TwoFactorSetup() {
 
       {me.totpEnabled && disableOpen && (
         <Card className="flex flex-col gap-3 p-3">
-          <p className="text-sm text-ink-500 dark:text-ink-400">
+          <p className="text-sm text-ink-600 dark:text-ink-400">
             Inserisci il codice attuale dall&apos;app authenticator per confermare.
           </p>
           <Input
@@ -105,7 +105,7 @@ export function TwoFactorSetup() {
 
       {!me.totpEnabled && setupData && (
         <Card className="flex flex-col gap-3 p-3">
-          <p className="text-sm text-ink-500 dark:text-ink-400">
+          <p className="text-sm text-ink-600 dark:text-ink-400">
             Inquadra questo codice con Google Authenticator, Authy o simili — oppure inserisci la chiave a mano.
           </p>
           <Image
@@ -116,7 +116,7 @@ export function TwoFactorSetup() {
             unoptimized
             className="self-center rounded-lg border border-ink-200 dark:border-ink-800"
           />
-          <p className="break-all text-center font-mono text-xs text-ink-500 dark:text-ink-400">{setupData.secret}</p>
+          <p className="break-all text-center font-mono text-xs text-ink-600 dark:text-ink-400">{setupData.secret}</p>
           <Label htmlFor="totp-confirm-code">Poi inserisci qui il codice a 6 cifre per confermare</Label>
           <Input
             id="totp-confirm-code"

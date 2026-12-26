@@ -9,7 +9,7 @@ export default function OfflinePage() {
     <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-ink-50 px-6 text-center dark:bg-ink-950">
       <p className="text-4xl">📡</p>
       <h1 className="text-lg font-semibold text-ink-950 dark:text-ink-50">Sei offline</h1>
-      <p className="max-w-xs text-sm text-ink-500 dark:text-ink-400">
+      <p className="max-w-xs text-sm text-ink-600 dark:text-ink-400">
         Serve una connessione per vedere i tuoi dati aggiornati. Riprova appena torni online.
       </p>
     </div>

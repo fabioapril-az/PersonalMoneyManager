@@ -26,12 +26,12 @@ export function DeletionLogClient() {
   const { data: entries, isLoading } = trpc.deletionLog.list.useQuery();
 
   if (isLoading || !entries) {
-    return <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>;
+    return <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>;
   }
 
   if (entries.length === 0) {
     return (
-      <p className="w-full max-w-2xl text-sm text-ink-500 dark:text-ink-400">
+      <p className="w-full max-w-2xl text-sm text-ink-600 dark:text-ink-400">
         Nessuna cancellazione registrata — da qui in poi, ogni spesa/entrata/trasferimento/ricorrenza/categoria che
         elimini resta qui, con uno snapshot di cosa c&apos;era.
       </p>
@@ -42,7 +42,7 @@ export function DeletionLogClient() {
     <div className="flex w-full max-w-2xl flex-col gap-3">
       {groupByCalendarDay(entries, (entry) => entry.deletedAt).map((group) => (
         <div key={group.key} className="flex flex-col gap-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-400 dark:text-ink-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-600 dark:text-ink-400">
             {group.label ?? dateFormatter.format(group.date)}
           </p>
           {group.items.map((entry) => (
@@ -50,11 +50,11 @@ export function DeletionLogClient() {
               <div className="min-w-0">
                 <p className="truncate text-sm text-ink-800 dark:text-ink-200">
                   {entry.description}{" "}
-                  <span className="text-xs text-ink-400 dark:text-ink-500">
+                  <span className="text-xs text-ink-600 dark:text-ink-400">
                     ({DELETION_ENTITY_TYPE_LABELS[entry.entityType as DeletionEntityType]})
                   </span>
                 </p>
-                <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+                <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                   Eliminata il {dateTimeFormatter.format(new Date(entry.deletedAt))}
                   {entry.date && ` · datata ${dateFormatter.format(new Date(entry.date))}`}
                 </p>

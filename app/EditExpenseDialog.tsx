@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { undoableDelete } from "./undoableDelete";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -139,13 +140,18 @@ export function EditExpenseDialog({
     onError: (error) => toast.error(error.message || "Impossibile aggiornare la spesa."),
   });
 
-  const deleteExpense = trpc.expense.delete.useMutation({
-    onSuccess: () => {
-      toast.success("Spesa eliminata.");
-      invalidateAndClose();
-    },
-    onError: (error) => toast.error(error.message || "Impossibile eliminare la spesa."),
-  });
+  function handleDelete() {
+    if (!expense) return;
+    const id = expense.id;
+    onOpenChange(false);
+    undoableDelete({
+      label: `«${expense.description}»`,
+      run: () => utils.client.expense.delete.mutate({ id }),
+      onDone: () => utils.invalidate(),
+      successMessage: "Spesa eliminata.",
+      errorMessage: "Impossibile eliminare la spesa.",
+    });
+  }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -262,7 +268,7 @@ export function EditExpenseDialog({
             </Label>
           </div>
           {!isRecurringCost && (
-            <p className="text-xs text-ink-500 dark:text-ink-400">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Spesa occasionale: resta contata in tutto come sempre, ma non entra nel totale &quot;Spese
               ricorrenti&quot; del Report.
             </p>
@@ -301,7 +307,7 @@ export function EditExpenseDialog({
                 drafts={installmentDrafts}
                 onDraftsChange={setInstallmentDrafts}
               />
-              <p className="text-xs text-amber-600 dark:text-amber-400">
+              <p className="text-xs text-amber-700 dark:text-amber-400">
                 Attenzione: modificando la spesa, il piano rate viene ricreato da zero — eventuali rate già
                 segnate come pagate tornano in attesa (tranne la prima).
               </p>
@@ -336,7 +342,7 @@ export function EditExpenseDialog({
                 onChange={(e) => setBudgetSpreadPeriods(e.target.value)}
                 required
               />
-              <p className="text-xs text-ink-500 dark:text-ink-400">
+              <p className="text-xs text-ink-600 dark:text-ink-400">
                 Esce dal conto per intero, come sempre — solo il Budget mensile ne legge una quota in questo mese e
                 in ciascuno dei successivi.
               </p>
@@ -357,21 +363,18 @@ export function EditExpenseDialog({
             </Label>
           </div>
           {isExcludedFromBudget && (
-            <p className="text-xs text-ink-500 dark:text-ink-400">
+            <p className="text-xs text-ink-600 dark:text-ink-400">
               Per spese finanziate da risparmi già accantonati: esce dal conto per intero come sempre, ma non conta
               mai nel Budget mensile.
             </p>
           )}
-          <DialogFooter>
+          <DialogFooter className="sticky bottom-0 z-10 bg-popover">
             <Button type="submit" disabled={updateExpense.isPending || isScheduleLoading}>
               {updateExpense.isPending ? "Salvataggio…" : isScheduleLoading ? "Caricamento rate…" : submitLabel}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={deleteExpense.isPending}
-              onClick={() => expense && deleteExpense.mutate({ id: expense.id })}
-            >
+            {/* Staccato da "Salva" (mb su mobile, a sinistra su desktop) e in
+                rosso: è l'unico gesto distruttivo del dialog. */}
+            <Button type="button" variant="destructive" className="mb-3 sm:mr-auto sm:mb-0" onClick={handleDelete}>
               Elimina
             </Button>
           </DialogFooter>

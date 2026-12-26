@@ -25,12 +25,12 @@ export function LoginAttemptsClient() {
   const { data: attempts, isLoading } = trpc.loginAttempt.list.useQuery();
 
   if (isLoading || !attempts) {
-    return <p className="text-sm text-ink-500 dark:text-ink-400">Caricamento…</p>;
+    return <p className="text-sm text-ink-600 dark:text-ink-400">Caricamento…</p>;
   }
 
   if (attempts.length === 0) {
     return (
-      <p className="w-full max-w-2xl text-sm text-ink-500 dark:text-ink-400">Nessun tentativo di accesso registrato.</p>
+      <p className="w-full max-w-2xl text-sm text-ink-600 dark:text-ink-400">Nessun tentativo di accesso registrato.</p>
     );
   }
 
@@ -38,7 +38,7 @@ export function LoginAttemptsClient() {
     <div className="flex w-full max-w-2xl flex-col gap-3">
       {groupByCalendarDay(attempts, (attempt) => attempt.createdAt).map((group) => (
         <div key={group.key} className="flex flex-col gap-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-400 dark:text-ink-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-600 dark:text-ink-400">
             {group.label ?? dateFormatter.format(group.date)}
           </p>
           {group.items.map((attempt) => (
@@ -47,11 +47,11 @@ export function LoginAttemptsClient() {
                 <p className={`truncate text-sm font-medium ${outcomeColor(attempt.outcome as LoginOutcome)}`}>
                   {LOGIN_OUTCOME_LABELS[attempt.outcome as LoginOutcome]}
                 </p>
-                <p className="truncate text-xs text-ink-500 dark:text-ink-400">
+                <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                   {attempt.email} · {dateTimeFormatter.format(new Date(attempt.createdAt))}
                 </p>
                 {(attempt.ipAddress || attempt.userAgent) && (
-                  <p className="truncate text-xs text-ink-400 dark:text-ink-500">
+                  <p className="truncate text-xs text-ink-600 dark:text-ink-400">
                     {[attempt.ipAddress, attempt.userAgent].filter(Boolean).join(" · ")}
                   </p>
                 )}

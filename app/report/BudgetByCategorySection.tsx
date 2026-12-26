@@ -93,14 +93,14 @@ function BudgetCategoryRow({ item, color }: { item: BudgetCategoryItem; color: s
           {item.icon ? `${item.icon} ` : ""}
           {item.name}
           {item.percentOfBudget != null && (
-            <span className="ml-1.5 text-xs text-ink-500 dark:text-ink-400">
+            <span className="ml-1.5 text-xs text-ink-600 dark:text-ink-400">
               · {item.percentOfBudget.toFixed(0)}% del Budget
             </span>
           )}
         </span>
         <span className="shrink-0 text-sm font-medium text-ink-950 dark:text-ink-50">{formatAmount(item.amount)}</span>
         {hasLines && (
-          <ChevronDown className={`size-4 shrink-0 text-ink-400 transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown className={`size-4 shrink-0 text-ink-600 transition-transform ${open ? "rotate-180" : ""}`} />
         )}
       </button>
       {open && hasLines && (
@@ -120,7 +120,7 @@ function BudgetCategoryRow({ item, color }: { item: BudgetCategoryItem; color: s
               <div key={line.id} className="flex items-center justify-between gap-2 px-2 py-1.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-ink-800 dark:text-ink-200">{line.description}</p>
-                  <p className="truncate text-xs text-ink-500 dark:text-ink-400">{meta.join(" · ")}</p>
+                  <p className="truncate text-xs text-ink-600 dark:text-ink-400">{meta.join(" · ")}</p>
                 </div>
                 <span className="shrink-0 text-sm font-medium text-coral-600 dark:text-coral-400">
                   {formatAmount(line.amount)}
@@ -163,7 +163,7 @@ export function BudgetByCategorySection({
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-sm font-medium text-ink-500 dark:text-ink-400">Budget per categoria</h2>
+      <h2 className="text-sm font-medium text-ink-600 dark:text-ink-400">Budget per categoria</h2>
 
       <div className="flex items-center gap-2">
         <Checkbox
@@ -193,21 +193,21 @@ export function BudgetByCategorySection({
                 style={{ width: `${Math.min(100, Math.max(0, percentOfBudget ?? 0))}%` }}
               />
             </div>
-            <span className="text-xs text-ink-500 dark:text-ink-400">
+            <span className="text-xs text-ink-600 dark:text-ink-400">
               {percentOfBudget != null && `${percentOfBudget.toFixed(0)}% `}
               del Budget mensile di {formatAmount(monthlyBudget)}
             </span>
           </>
         )}
         {onlyRecurring && (
-          <span className="text-xs text-ink-500 dark:text-ink-400">
+          <span className="text-xs text-ink-600 dark:text-ink-400">
             su {formatAmount(budgetSpent)} di budget speso in tutto — la differenza sono spese occasionali.
           </span>
         )}
       </Card>
 
       {data.categoryBreakdown.length === 0 ? (
-        <p className="text-center text-sm text-ink-500 dark:text-ink-400">
+        <p className="text-center text-sm text-ink-600 dark:text-ink-400">
           {onlyRecurring
             ? "Nessuna spesa ricorrente che concorra al Budget in questo periodo."
             : "Nessuna spesa che concorra al Budget in questo periodo."}
@@ -223,7 +223,7 @@ export function BudgetByCategorySection({
         </>
       )}
 
-      <p className="text-xs text-ink-400 dark:text-ink-500">
+      <p className="text-xs text-ink-600 dark:text-ink-400">
         Conta quello che impegna il Budget di questo periodo: una spesa a rate per la sola rata in scadenza, una spesa
         spalmata per la sola quota del periodo, e mai le spese escluse dal Budget. Per questo i totali non coincidono
         con quelli di &quot;Dove vanno i miei soldi&quot;, che mostra ogni spesa per intero alla data d&apos;acquisto.
